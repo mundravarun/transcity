@@ -1,0 +1,14 @@
+{
+  "name": "Transcity",
+  "short_name": "Transcity",
+  "description": "Mumbai journey planner: local train, BEST bus, Metro, Monorail, ferries, auto and taxi.",
+  "start_url": "./index.html#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFC12B",
+  "theme_color": "#FFC12B",
+  "icons": [
+    { "src": "img/transcity-logo-lockup-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/transcity-logo-lockup-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

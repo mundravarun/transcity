@@ -1,0 +1,45 @@
+# Transcity on Hostinger (transcity.in): HTTPS, one host name, the app at /app/, the API at /api/, compression and caching
+Options -Indexes
+DirectoryIndex index.html index.php
+RewriteEngine On
+
+# HTTPS and no www
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+# repository files that are not part of the site
+RewriteRule ^(\.git|\.github|tests|scripts|README\.md|CHANGELOG\.md|package\.json)(/|$) - [F,L]
+
+# the home page opens the planner for now
+RewriteRule ^$ /app/ [R=302,L]
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascript text/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+  # pages and the offline helper: always check for a new version
+  <FilesMatch "\.(html|webmanifest)$|^sw\.js$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # timetables: kept a day, then checked again
+  <FilesMatch "\.json$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+  # scripts, styles, images, fonts: versioned with ?v=, kept a month
+  <FilesMatch "\.(js|css|png|svg|woff2)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>
+
+AddType application/manifest+json .webmanifest

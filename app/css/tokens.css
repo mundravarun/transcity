@@ -1,0 +1,45 @@
+/* Transcity Design System tokens (from the Transcity Design System project in Claude Design:
+   tokens/colors.css, lines.css, typography.css, spacing.css, radius.css, elevation.css, motion.css).
+   White ground, no dark mode, no gradients, blur or photos. Yellow is the brand field and primary action. */
+:root{
+  /* ink */
+  --ink-900:#101010;--ink-800:#1F1F1F;--ink-700:#333333;--ink-600:#4D4D4D;--ink-500:#6B6B6B;--ink-400:#8F8F8F;--ink-300:#BDBDBD;--ink-200:#DEDEDE;--ink-100:#EBEBEB;--ink-50:#F1F1F1;--white:#FFFFFF;
+  /* hues: 700 ink-on-tint / 500 fill / 100 tint */
+  --blue-700:#0844BE;--blue-500:#3471EE;--blue-100:#E9F1FF;
+  --red-700:#C41F03;--red-500:#F6563D;--red-100:#FFEBE7;
+  --yellow-700:#CB9600;--yellow-500:#FFC12B;--yellow-100:#FCEFD6;
+  --green-700:#01864C;--green-500:#00B769;--green-100:#DFF8E6;
+  --teal-700:#01929A;--teal-500:#00C2CC;--teal-100:#D6F8FA;
+  --blush-700:#D08775;--blush-500:#FFB3A0;--blush-100:#FFEBE6;
+  --magenta-700:#AA0065;--magenta-500:#DC438E;--magenta-100:#FFEAF1;
+  --violet-700:#5C2AB3;--violet-500:#8259E3;--violet-100:#F0EEFF;
+  --orange-700:#C25800;--orange-500:#FF7A1C;--orange-100:#FFECE2;
+  /* semantic */
+  --accent:var(--yellow-500);--on-accent:var(--ink-900);--highlight:var(--blue-500);
+  --status-ontime:var(--green-500);--status-ontime-ink:var(--green-700);--status-ontime-tint:var(--green-100);
+  --status-delay:var(--red-500);--status-delay-ink:var(--red-700);--status-delay-tint:var(--red-100);
+  --status-info:var(--blue-500);--status-info-ink:var(--blue-700);--status-info-tint:var(--blue-100);
+  --status-warn:var(--orange-500);--status-warn-ink:var(--orange-700);--status-warn-tint:var(--orange-100);
+  --text-primary:var(--ink-900);--text-secondary:var(--ink-600);--text-tertiary:var(--ink-500);--text-link:var(--blue-700);
+  --surface:var(--white);--surface-sunken:var(--ink-50);--surface-board:var(--ink-50);
+  --border-subtle:var(--ink-100);--border-default:var(--ink-200);--border-strong:var(--ink-900);
+  --scrim:rgba(16,16,16,.42);
+  /* lines */
+  --line-yellow:#FFC12B;--line-blue:#3471EE;--line-red:#F6563D;--line-magenta:#DC438E;--line-violet:#8259E3;--line-green:#00B769;--line-aqua:#00C2CC;--line-orange:#FF7A1C;--line-pink:#FFB3A0;--line-grey:#8F8F8F;
+  --local-maroon:#8C2F39;--local-cream:#F3E3C8;
+  --mode-metro:var(--blue-500);--mode-rail:var(--local-maroon);--mode-bus:var(--red-500);--mode-rapid:var(--orange-500);--mode-auto:var(--yellow-500);--mode-taxi:var(--yellow-500);--mode-bike:var(--teal-500);--mode-walk:var(--ink-400);--mode-ferry:var(--blue-700);--mode-mono:var(--magenta-500);
+  /* type */
+  --font-ui:"Outfit",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-indic:"Mukta","Outfit",sans-serif;
+  --font-data:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  /* spacing */
+  --space-2:2px;--space-4:4px;--space-6:6px;--space-8:8px;--space-12:12px;--space-16:16px;--space-20:20px;--space-24:24px;--space-32:32px;--space-40:40px;--space-56:56px;--space-72:72px;
+  --gutter:16px;--touch:44px;--tabbar-h:56px;--topbar-h:56px;
+  /* radius */
+  --radius-card:20px;--radius-control:999px;--radius-badge:8px;--radius-md:12px;--radius-sheet:28px 28px 0 0;--radius-board:32px;
+  /* elevation: hard offsets, no blur */
+  --shadow-card:0 2px 0 rgba(16,16,16,.06);--shadow-raised:0 4px 0 rgba(16,16,16,.10);--shadow-accent:0 3px 0 var(--yellow-700);--shadow-highlight:0 3px 0 var(--blue-700);--shadow-ink:0 3px 0 #000;
+  /* motion */
+  --dur-fast:120ms;--dur-base:180ms;--dur-slow:260ms;--dur-sheet:420ms;--ease-out:cubic-bezier(.2,.8,.2,1);
+  color-scheme:light;
+}

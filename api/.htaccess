@@ -1,0 +1,9 @@
+# Transcity API: every request goes to index.php; data folder and dot files are never served
+Options -Indexes
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteRule ^\.data(/|$) - [F,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L,QSA]
