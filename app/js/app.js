@@ -147,7 +147,7 @@
   applyA11y();
   // interface text in English, Marathi or Hindi; station and line names stay as in the data
   const LANGS = { en: 'English', mr: 'मराठी', hi: 'हिन्दी' };
-  S.lang = LANGS[ls('tc.lang', 'en')] ? ls('tc.lang', 'en') : 'en'; document.documentElement.lang = S.lang === 'en' ? 'en-IN' : S.lang + '-IN';
+  S.lang = 'en'; try { localStorage.removeItem('tc.lang'); } catch (e) { }   // v1.4.2: language choice removed (owner, 19 Dec); English only document.documentElement.lang = S.lang === 'en' ? 'en-IN' : S.lang + '-IN';
   const TR = {
     'Plan': ['योजना', 'योजना'], 'Nearby': ['जवळपास', 'आसपास'], 'Explore': ['शोधा', 'खोजें'], 'Saved': ['जतन', 'सहेजे'], 'Profile': ['प्रोफाइल', 'प्रोफ़ाइल'],
     'Where to?': ['कुठे जायचे?', 'कहाँ जाना है?'], 'Get home': ['घरी चला', 'घर चलें'], 'Set your home station': ['तुमचे घराचे स्टेशन निवडा', 'अपना घर का स्टेशन चुनें'],
@@ -184,6 +184,7 @@
   // ---------- map
   const openStation = name => { S.stationBack = location.hash || '#/'; go('#/station/' + encodeURIComponent(name)); };
   function mountMap(el, opts) {
+    if (!el || !el.nodeType) return;
     opts.onStation = openStation;
     const res = TranscityMap.mount(el, E, opts) || { labels: [], undrawn: 0, unmarked: 0, approx: 0, hits: [] };
     const over = el.querySelector('.over'); over.querySelectorAll('.lbl,.notice').forEach(x => x.remove());
@@ -193,7 +194,8 @@
     el._hits = res.hits || [];
     if (opts.dots && !res.geo && !el._bound) { el._bound = true; el.addEventListener('click', ev => { const r = el.getBoundingClientRect(); const x = ev.clientX - r.left, y = ev.clientY - r.top; let best = null; for (const h of el._hits) { const d = Math.hypot(h.x - x, h.y - y); if (d < 18 && (!best || d < best.d)) best = { d, name: h.name, poi: h.poi }; } if (best && best.poi != null) { el._opts && el._opts.onPoi && el._opts.onPoi(best.poi); } else if (best) openStation(best.name); }); }
   }
-  const mapBlock = (h, id) => `<div class="map" style="height:${h}" id="${id || 'map'}"><div class="lmap" aria-label="Map"></div><canvas aria-hidden="true"></canvas><div class="over"></div></div>`;
+  // v1.4.2: maps removed from every screen (owner, 19 Dec). mapBlock draws nothing and mountMap ignores a missing map
+  const mapBlock = () => '';
 
   // ---------- router
   const routes = {};
@@ -210,7 +212,7 @@
     else { view.scrollTop = 0; scrollTo(0, 0); TCBackend.track('view', { screen: parts[0] || 'home' }); }
   }
   addEventListener('hashchange', render);
-  addEventListener('resize', () => { const m = $('#map'); if (m && m._opts) mountMap(m, m._opts); });
+  addEventListener('resize', () => { const m = $('#map') || {}; if (m && m._opts) mountMap(m, m._opts); });
   const header = (titleHtml, back, extra, cls) => `<div class="hdr ${cls || ''}">${back ? `<a class="fab" href="${back}" aria-label="Back">${I.BACK}</a>` : ''}<h1>${titleHtml}</h1>${extra || ''}</div>`;
   const STAR = on => on ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.7l-6.1 3.4 1.4-6.8L2.2 9.6l6.9-.8z"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.7l-6.1 3.4 1.4-6.8L2.2 9.6l6.9-.8z"/></svg>`;
 
@@ -267,7 +269,7 @@
   const aliasHits = f => { const q = f.toUpperCase().replace(/\s+/g, ' ').trim(); if (q.length < 2) return []; const out = []; ALIASES.forEach(([a, n]) => { if ((a.startsWith(q) || (q.length >= 3 && a.includes(q))) && !out.some(o => o.n === n)) out.push({ a, n }); }); return out; };
   function renderSuggest(q) {
     const L = OV.list || $('#sv-list'); const f = (q || '').trim(); let h = '';
-    const pointRows = OV.which === 'start' || OV.which === 'end' ? `<button class="item" data-gps="1"><span class="pin">${K.icon('navigation', 20)}</span><span class="loc"><span class="tx"><b>Use my location</b><small>Asks your phone once; plans door to door from the stations around you</small></span></span></button><button class="item" data-mappick="1"><span class="pin">${K.icon('map', 20)}</span><span class="loc"><span class="tx"><b>Pick a spot on the map</b><small>Tap where you are or where you are going</small></span></span></button>` : '';
+    const pointRows = OV.which === 'start' || OV.which === 'end' ? `<button class="item" data-gps="1"><span class="pin">${K.icon('navigation', 20)}</span><span class="loc"><span class="tx"><b>Use my location</b><small>Asks your phone once; plans door to door from the stations around you</small></span></span></button>` : '';
     if (!f) {
       h += pointRows;
       if (S.saved.length) h += `<h3 class="sub" style="padding:8px 10px 4px">Saved</h3>` + S.saved.slice(0, 4).map(item).join('');
@@ -384,8 +386,8 @@
   // Map with settings; "Where to?" launcher with Get home, Work and Places; mode grid with More; recent trips;
   // brand scene at the foot. No ads. Home and Work are stations the user picks, stored on this device only.
   const MODE_GRID_ALL = [['All', 'ALL', '#/explore'], ['Local', 'RAIL', '#/explore/RAIL'], ['Bus', 'BUS', '#/bus', 'bus'], ['Metro', 'METRO', '#/explore/METRO', 'metro'], ['Monorail', 'MONO', '#/line/MO', 'mono'],
-    ['Ferry', 'FERRY', '#/ferry', 'ferry'], ['Auto', 'AUTO', '#/fares/auto'], ['Taxi', 'TAXI', '#/fares/taxi'], ['Maps', 'MAPS', '#/map'], ['More', 'MORE', '']];
-  const MORE_GRID_ALL = [['MSRTC', 'MSRTC', '#/msrtc', 'msrtc'], ['Cool Cab', 'CAR', '#/fares/coolcab'], ['Lines', 'LINES', '#/explore']];
+    ['Ferry', 'FERRY', '#/ferry', 'ferry'], ['Auto', 'AUTO', '#/fares/auto'], ['Taxi', 'TAXI', '#/fares/taxi'], ['Cool Cab', 'CAR', '#/fares/coolcab'], ['More', 'MORE', '']];
+  const MORE_GRID_ALL = [['MSRTC', 'MSRTC', '#/msrtc', 'msrtc'], ['Lines', 'LINES', '#/explore']];
   const flagOk = x => !x[3] || TCBackend.flag(x[3]);
   const OFFERS = [];   // future promotions: {title, description, eligibility, expires}; nothing is configured, nothing is invented
   S.places = Object.assign({ home: null, work: null }, ls('tc.places', {}) || {});
@@ -445,7 +447,7 @@
         ${TCBackend.flag('cityPoll') ? `<a class="coverage cvlink" href="#/cities" aria-label="${esc(TCBackend.text('cityBand'))}. ${esc(TCBackend.text('cityBandSub'))}. Request your city"><span class="cv-ic">${K.icon('map-pin', 22)}</span><span><b>${esc(TCBackend.text('cityBand'))}</b><small>${esc(TCBackend.text('cityBandSub'))} · Request your city</small></span><span class="cv-go">${K.icon('chevron-right', 20)}</span></a>` : `<div class="coverage"><span class="cv-ic">${K.icon('map-pin', 22)}</span><span><b>${esc(TCBackend.text('cityBand'))}</b><small>${esc(TCBackend.text('cityBandSub'))}</small></span></div>`}
       </div>${tabbar('home')}`;
     { const px = $('#pfn-x'); if (px) px.onclick = () => { lsSet('tc.pfnudge', true); render(); }; }
-    const m = $('#map'); const fx = [S.start, S.end].filter(Boolean); m._opts = { dots: true, cm: true, marks: [S.start && { name: S.start, html: 'Start', cls: 'pin', color: '#101010' }, S.end && { name: S.end, html: esc(title(S.end)), cls: 'pin end', color: '#FFC12B' }].filter(Boolean), box: [S.startPt, S.endPt].filter(Boolean).map(p => [p.lat, p.lon]), focus: fx.length ? fx : ['DADAR', 'BANDRA', 'MAHIM JN', 'MATUNGA ROAD', 'PAREL'] }; if (!m._opts.box.length) delete m._opts.box; else if (fx.length) m._opts.box = m._opts.box.concat(fx.map(n => E.position(n)).filter(Boolean).map(q => [q.lat, q.lon])); mountMap(m, m._opts);
+    const m = $('#map') || {}; const fx = [S.start, S.end].filter(Boolean); m._opts = { dots: true, cm: true, marks: [S.start && { name: S.start, html: 'Start', cls: 'pin', color: '#101010' }, S.end && { name: S.end, html: esc(title(S.end)), cls: 'pin end', color: '#FFC12B' }].filter(Boolean), box: [S.startPt, S.endPt].filter(Boolean).map(p => [p.lat, p.lon]), focus: fx.length ? fx : ['DADAR', 'BANDRA', 'MAHIM JN', 'MATUNGA ROAD', 'PAREL'] }; if (!m._opts.box.length) delete m._opts.box; else if (fx.length) m._opts.box = m._opts.box.concat(fx.map(n => E.position(n)).filter(Boolean).map(q => [q.lat, q.lon])); mountMap(m, m._opts);
     const pickCb = which => r => { if (r.recent) { [S.start, S.end] = r.recent; S.startPt = S.endPt = null; go('#/results'); return; } setEnd(which, r); if (endsReady()) return; render(); const other = which === 'start' ? 'end' : 'start'; if (!S[other] && !S[other + 'Pt']) pick(other); };   // same tap: the phone keeps its keyboard for the next box
     const pick = which => { const b = $(which === 'start' ? '#f-start' : '#f-end'), i = $(which === 'start' ? '#in-start' : '#in-end'); if (b && i) { i.focus({ preventScroll: true }); openInline(b, which, pickCb(which), $('.se-fields'), i); } else openSearch(which, pickCb(which)); };
     const pickOld = which => openSearch(which, r => { if (r.recent) { [S.start, S.end] = r.recent; S.startPt = S.endPt = null; go('#/results'); return; } setEnd(which, r); if (endsReady()) return; render(); const other = which === 'start' ? 'end' : 'start'; if (!S[other] && !S[other + 'Pt']) setTimeout(() => pick(other), 80); });
@@ -471,11 +473,7 @@
     view.querySelectorAll('[data-city]').forEach(b => b.onclick = () => { lsSet('tc.city', b.dataset.city); go('#/'); });
   };
   // ---------- MAPS: the network on one map (supplied station coordinates; schematic links between stations)
-  routes.map = () => {
-    view.innerHTML = `${mapBlock('100%')}<div class="topbar"><a class="fab" href="#/" aria-label="Back">${I.BACK}</a><a class="pill" href="#/explore">${K.icon('route', 18)}Lines</a></div>`;
-    const m = $('#map'); m.style.flex = '1 1 auto'; m._opts = { dots: true, cm: true, marks: [], focus: ['CHURCHGATE', 'CSMT', 'DADAR', 'BANDRA', 'KURLA', 'WADALA ROAD'] }; mountMap(m, m._opts);
-    S.stationBack = '#/map';
-  };
+  routes.map = () => go('#/');   // v1.4.2: no map screen
   routes.offers = () => {
     view.innerHTML = header('Offers &amp; rewards<small>Transcity promotions</small>', '#/settings') + `<div class="sheet flat">${OFFERS.length ? `<div class="card">${OFFERS.map(o => `<div class="srcrow"><b>${esc(o.title)}</b>${esc(o.description || '')}<div class="kv">${o.eligibility ? `<span>who</span><span>${esc(o.eligibility)}</span>` : ''}${o.expires ? `<span>until</span><span>${esc(o.expires)}</span>` : ''}</div></div>`).join('')}</div>` : `<div class="card"><div class="empty">${mascot('m-empty') || `<div class="ill">${K.icon('ticket-percent', 30)}</div>`}<b>No offers right now</b>When Transcity has promotions or rewards, they will appear here.</div></div>`}</div>`;
   };
@@ -795,7 +793,7 @@
       </div>${ldFab(p.legs)}`;
     wireAds(); TCBackend.track('journey_open');
     view.querySelectorAll('.stops').forEach(b => b.onclick = () => { const list = b.parentElement.querySelector('.stoplist'); const open = list.hidden; list.hidden = !open; b.setAttribute('aria-expanded', open); b.classList.toggle('open', open); });
-    const m = $('#map'); m._opts = { route: p.legs, marks: [{ name: JA, html: 'Start', cls: 'pin', color: '#101010' }, { name: JB, html: 'End', cls: 'pin end', color: '#FFC12B' }], focus: [JA, JB, ...p.legs.flatMap(l => [l.from, l.to])] }; mountMap(m, m._opts);
+    const m = $('#map') || {}; m._opts = { route: p.legs, marks: [{ name: JA, html: 'Start', cls: 'pin', color: '#101010' }, { name: JB, html: 'End', cls: 'pin end', color: '#FFC12B' }], focus: [JA, JB, ...p.legs.flatMap(l => [l.from, l.to])] }; mountMap(m, m._opts);
     $('#j-save').onclick = () => { toggleSaved(JB); render(); }; wireLd();
     $('#j-share').onclick = () => shareTrip(p);
     if ($('#j-remind')) $('#j-remind').onclick = async () => { const ms = (p.dep - 10 - E.nowMinutes()) * 60000; let perm = 'unsupported';
@@ -878,7 +876,7 @@
       if (rows && mode !== 'ALL' && mode !== 'RAIL') list += `<div class="note">${KIND[mode]}s have no map positions in our data; shown where they connect at a station above.</div>`;
     } else list = `<h3 class="sub">Popular stations</h3>` + USEFUL.slice(0, 6).map(n => nearRow(n, null, t, null)).join('');
     view.innerHTML = header('Stations nearby<small>Stations and services around a place</small>', '#/nearby', '', 'field') + mapBlock('28%') + `<div class="sheet panel"><div class="grab"></div>${chips}${anchor}${list}</div>${tabbar('nearby')}`;
-    const m = $('#map'); m._opts = { dots: true, marks: at && ap ? [{ name: at, html: esc(title(at)), cls: 'pin' }] : [], focus: near.length ? near.slice(0, 5).map(n => n.name) : ['CHURCHGATE', 'BORIVALI', 'THANE', 'VASHI'] }; mountMap(m, m._opts);
+    const m = $('#map') || {}; m._opts = { dots: true, marks: at && ap ? [{ name: at, html: esc(title(at)), cls: 'pin' }] : [], focus: near.length ? near.slice(0, 5).map(n => n.name) : ['CHURCHGATE', 'BORIVALI', 'THANE', 'VASHI'] }; mountMap(m, m._opts);
     $('#nb-pick').onclick = () => openSearch('explore', r => { if (r.station) { S.nearAt = r.station; render(); } });
     view.querySelectorAll('[data-from]').forEach(b => b.onclick = () => { S.start = b.dataset.from; if (S.end && S.end !== S.start) go('#/results'); else go('#/'); });
     view.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { S.end = b.dataset.to; if (S.start && S.start !== S.end) go('#/results'); else go('#/'); });
@@ -1025,7 +1023,7 @@
       : `<div class="card"><div class="empty"><div class="ill">${K.icon('map', 36)}</div><b>Nothing mapped here for ${esc(NB_CATS.find(c => c[0] === cat)[1])} yet</b>OpenStreetMap has no ${esc(NB_CATS.find(c => c[0] === cat)[1].toLowerCase())} places in this part of ${esc(C.A.n)}. Try another neighbourhood.</div></div>`;
     const body = cat === 'all' ? iconHtml + editHtml + offersHtml + eventsHtml + outHtml + listHtml : iconHtml + editHtml + listHtml;
     view.innerHTML = hdr + mapBlock('24%') + `<div class="sheet panel nbsheet"><div class="grab"></div>${hero}${chips}${body}<a class="card row stlink" href="#/nearby/-/ALL">${K.icon('map-pin', 22)}<span class="tx"><b>Stations and departures nearby</b><small>Local, Metro, Monorail, bus and ferry around a station</small></span>${CHEV}</a>${nbSrc()}</div>${tabbar('nearby')}`;
-    const m = $('#map'); const B = 0.0085;
+    const m = $('#map') || {}; const B = 0.0085;
     m._opts = { dots: true, marks: C.st ? [{ name: C.st, html: esc(title(C.st)), cls: 'pin' }] : [], focus: [], box: [[C.A.lat - B, C.A.lon - B], [C.A.lat + B, C.A.lon + B]], user: C.mine ? C.pt : null,
       pois: list.slice(0, 80).map(p => ({ id: p.id, lat: p.lat, lon: p.lon, n: p.n, color: GCOL[p.g] })), onPoi: id => go('#/place/' + encodeURIComponent(id)) };
     mountMap(m, m._opts);
@@ -1151,7 +1149,7 @@
         <div class="note">Built from places mapped on OpenStreetMap near ${esc(C.from)}. Times start now on the Mumbai clock; stay times are suggestions, walking and auto times are estimates. Opening hours are as mapped, so check before you go.</div>`;
     }
     view.innerHTML = header(`${esc(O[1])}<small>${esc(O[3])}</small>`, '#/nearby') + (plan ? mapBlock('24%') : '') + `<div class="sheet ${plan ? '' : 'flat'} osheet">${plan ? '<div class="grab"></div>' : ''}${tabs}${where}${body}${nbSrc()}</div>`;
-    if (plan) { const m = $('#map'); const pts = [C.pt, ...plan.rows.map(r => r.s.p)];
+    if (plan) { const m = $('#map') || {}; const pts = [C.pt, ...plan.rows.map(r => r.s.p)];
       m._opts = { dots: true, marks: C.st ? [{ name: C.st, html: esc(title(C.st)), cls: 'pin' }] : [], focus: [], box: pts.map(q => [q.lat, q.lon]).concat([[pts[0].lat - 0.003, pts[0].lon - 0.003], [pts[0].lat + 0.003, pts[0].lon + 0.003]]), user: C.mine ? C.pt : null,
         pois: plan.rows.map(r => ({ id: r.s.p.id, lat: r.s.p.lat, lon: r.s.p.lon, n: r.s.p.n, color: GCOL[r.s.p.g], on: true })), onPoi: id => go('#/place/' + encodeURIComponent(id)) }; mountMap(m, m._opts);
       $('#ot-go').onclick = () => placeTo(plan.rows[0].s.p); $('#ot-re').onclick = openAreaPick; }
@@ -1193,7 +1191,7 @@
         <button class="row card favbtn" id="st-fav" aria-pressed="${S.fav === name}">${K.icon('star', 22)}<span class="tx"><b>${S.fav === name ? 'Shown on Home' : 'Show next trains on Home'}</b><small>${S.fav === name ? 'Tap to remove from Home' : 'Your station card on the Home screen'}</small></span></button>
         ${stationCard(name, t, 5, 'ALL')}
         <div class="srcline">${SRCLINE}</div></div>`;
-    if (hasMap) { const m = $('#map'); m._opts = { marks: [{ name, html: esc(title(name)) }], focus: [name], dots: true }; mountMap(m, m._opts); }
+    if (hasMap) { const m = $('#map') || {}; m._opts = { marks: [{ name, html: esc(title(name)) }], focus: [name], dots: true }; mountMap(m, m._opts); }
     $('#time-btn').onclick = openTime; $('#st-plan').onclick = () => { S.start = name; S.end = null; go('#/'); setTimeout(() => $('#f-end') && $('#f-end').click(), 60); };
     $('#st-to').onclick = () => { S.end = name; if (S.start && S.start !== name) go('#/results'); else { S.start = null; go('#/'); setTimeout(() => $('#f-start') && $('#f-start').click(), 60); } };
     $('#st-save').onclick = () => { toggleSaved(name); render(); };
@@ -1229,7 +1227,7 @@
         <div class="card"><div class="row"><span class="status good" aria-hidden="true">${K.icon('check', 15)}</span><span class="tx"><b>Timetable available</b><small>${N.services.length} scheduled services a day · ${esc(E.dirLabel(n, 1))} and ${esc(E.dirLabel(n, 2))}</small></span></div><div class="row"><span class="status grey" aria-hidden="true">i</span><span class="tx"><b>Operating days</b><small>${esc(dayText)}</small></span></div>${hasCoords ? '' : `<div class="row"><span class="status grey" aria-hidden="true">–</span><span class="tx"><b>No map</b><small>Station positions are not in this data</small></span></div>`}</div>
         ${trip ? `<div class="card tripcard"><div class="row">${K.icon('route', 22)}<span class="tx"><b>Your trip: ${esc(title(trip.a))} to ${esc(title(trip.b))}</b><small>${trip.stops} stop${trip.stops === 1 ? '' : 's'} on this line · highlighted below</small></span></div></div>` : ''}
         <div class="card" style="padding:6px 0">${N.stations.map((s, i) => { const li = locInfo(s); const others = li.modes.filter(x => x !== m); const xa = E.XFER.filter(x => x.a[0] === n && x.a[1] === i && x.a_name !== x.b_name && /^yes/.test(x.use_in_routing)); const inter = [...others.filter(x => x !== 'BUS').map(x => x === 'RAIL' ? 'Local train' : x === 'METRO' ? 'Metro' : 'Monorail'), ...xa.map(x => NETS[x.b[0]].name + ' at ' + title(x.b_name))]; const bus = others.includes('BUS'); return `<div class="rl${inter.length ? ' jn' : ''}${trip && trip.set.has(i) ? ' trip' : ''}${trip && trip.ends.includes(i) ? ' tripend' : ''}" style="--lc:${N.color}"><span class="bar"></span><a class="nm" href="#/station/${encodeURIComponent(s)}"><span>${esc(title(s))}${inter.length ? `<br><small>Change: ${esc([...new Set(inter)].join(', '))}</small>` : ''}</span><span style="display:inline-flex;align-items:center;gap:6px">${bus ? modeRoundel('BUS', 'xs') : ''}${CHEV}</span></a></div>`; }).join('')}</div></div>`;
-    if (hasCoords) { const mp = $('#map'); mp._opts = { route: trip ? [{ net: n, sv: [0, 0, 0, 0, '', '', [...trip.set].map(i => [i, 0, 0])], ia: 0, ib: trip.set.size - 1 }] : E.SEG[n].map(seg => ({ net: n, sv: [0, 0, 0, 0, '', '', seg.map(i => [i, 0, 0])], ia: 0, ib: seg.length - 1 })), focus: trip ? [trip.a, trip.b] : N.stations }; mountMap(mp, mp._opts); }
+    if (hasCoords) { const mp = $('#map') || {}; mp._opts = { route: trip ? [{ net: n, sv: [0, 0, 0, 0, '', '', [...trip.set].map(i => [i, 0, 0])], ia: 0, ib: trip.set.size - 1 }] : E.SEG[n].map(seg => ({ net: n, sv: [0, 0, 0, 0, '', '', seg.map(i => [i, 0, 0])], ia: 0, ib: seg.length - 1 })), focus: trip ? [trip.a, trip.b] : N.stations }; mountMap(mp, mp._opts); }
     if (trip) { const f = view.querySelector('.rl.tripend'); if (f) setTimeout(() => f.scrollIntoView({ block: 'center' }), 50); }
   };
 
@@ -1389,7 +1387,7 @@
         ${sections}
         <div class="note">Each leg uses the earliest arrival of the leg before it, plus the time you stay. Scheduled times, not live.</div>
       </div>${ldFab(all.flatMap(p => p.legs))}`;
-    const m = $('#map'); m._opts = { marks: stops.map((n, k) => ({ name: n, html: k === 0 ? 'Start' : k === stops.length - 1 ? 'End' : 'Stop ' + k, cls: k === stops.length - 1 ? 'pin end' : 'pin', color: k === stops.length - 1 ? '#FFC12B' : '#101010' })), focus: stops }; mountMap(m, m._opts);
+    const m = $('#map') || {}; m._opts = { marks: stops.map((n, k) => ({ name: n, html: k === 0 ? 'Start' : k === stops.length - 1 ? 'End' : 'Stop ' + k, cls: k === stops.length - 1 ? 'pin end' : 'pin', color: k === stops.length - 1 ? '#FFC12B' : '#101010' })), focus: stops }; mountMap(m, m._opts);
     $('#time-btn').onclick = openTime;
     view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => go('#/journey/' + b.dataset.j));
     view.querySelectorAll('[data-vrm]').forEach(b => b.onclick = () => { S.via.splice(+b.dataset.vrm, 1); render(); });
@@ -1471,10 +1469,9 @@
           ${(S.prefs.avoidVia || []).length ? `<div class="chipbar avoid">${S.prefs.avoidVia.map(n => `<button class="chip" data-unavoid="${esc(n)}">${esc(title(n))} ${K.icon('x', 14)}</button>`).join('')}</div>` : ''}
           <a class="row" href="#/disrupt">${K.icon('triangle-alert', 22)}<span class="tx"><b>Line down?</b><small>${S.disrupt.length ? S.disrupt.length + ' disruption' + (S.disrupt.length > 1 ? 's' : '') + ' avoided · tap to change' : 'Plan around a line or section you know is disrupted'}</small></span>${CHEV}</a>
         </div>
-        <h2 class="sec">Reading and language</h2>
+        <h2 class="sec">Reading</h2>
         <div class="card">${[['large', 'Larger text', 'Bigger type on lists and journeys'], ['contrast', 'Higher contrast', 'Darker text and stronger outlines'], ['still', 'Reduce motion', 'No sliding or animated movement']].map(([k, l, d]) => `<button class="row toggle-row" data-a11y="${k}" role="switch" aria-checked="${!!S.a11y[k]}"><span class="tx"><b>${l}</b><small>${d}</small></span><span class="sw${S.a11y[k] ? ' on' : ''}" aria-hidden="true"></span></button>`).join('')}
-          <div class="row"><span class="tx"><b>${T('Language')}</b><small>Interface text; station names stay as in the timetable</small></span></div>
-          <div class="seg2 langs" role="radiogroup" aria-label="Language">${Object.entries(LANGS).map(([k, l]) => `<button class="${S.lang === k ? 'on' : ''}" data-lang="${k}" role="radio" aria-checked="${S.lang === k}" lang="${k}">${l}</button>`).join('')}</div></div>
+</div>
         <h2 class="sec">On this phone</h2>
         <div class="card">
           <button class="row" id="pwa-install">${K.icon('house', 22)}<span class="tx"><b>Add to Home Screen</b><small id="pwa-hint">${installHint()}</small></span>${CHEV}</button>
@@ -1599,20 +1596,20 @@
   // ---------- v0.18 WHERE YOU ARE: phone location (asked only when you tap), address search (OpenStreetMap), or a spot on the map
   const inMumbai = pt => E.nearestStations(pt.lat, pt.lon, 1, 8).length > 0;
   function locateMe(done) {
-    if (!('geolocation' in navigator)) { toast('Location is not available on this device', 'Search an address or pick a spot on the map'); return; }
+    if (!('geolocation' in navigator)) { toast('Location is not available on this device', 'Search an address or a nearby station instead'); return; }
     toast('Finding your location…', 'Your phone may ask for permission');
     navigator.geolocation.getCurrentPosition(p => { const pt = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'My location', gps: true, acc: Math.round(p.coords.accuracy || 0) };
-      if (!inMumbai(pt)) { toast('You seem to be outside Mumbai', 'Transcity plans within Mumbai; pick a spot on the map instead'); return; } done(pt); },
-      e => toast(e && e.code === 1 ? 'Location permission was not given' : framed ? 'Location is blocked in this preview' : 'Could not get your location', 'Search an address or pick a spot on the map instead'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+      if (!inMumbai(pt)) { toast('You seem to be outside Mumbai', 'Transcity plans within Mumbai; search a station or address instead'); return; } done(pt); },
+      e => toast(e && e.code === 1 ? 'Location permission was not given' : framed ? 'Location is blocked in this preview' : 'Could not get your location', 'Search an address or a nearby station instead'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   }
   async function geoSearch(q, el, done) {
     if (!el) return; el.innerHTML = `<div class="empty" style="padding:12px">Searching OpenStreetMap…</div>`;
     try { const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in&bounded=1&viewbox=72.75,19.32,73.25,18.85&q=${encodeURIComponent(q)}`;
       const r = await fetch(u, { headers: { 'Accept-Language': 'en' } }); if (!r.ok) throw new Error('HTTP ' + r.status); const list = (await r.json()).filter(x => x && x.lat && x.lon);
-      if (!list.length) { el.innerHTML = `<div class="empty" style="padding:12px">No address found for "${esc(q)}" in Mumbai. Try a nearby landmark or pick a spot on the map.</div>`; return; }
+      if (!list.length) { el.innerHTML = `<div class="empty" style="padding:12px">No address found for "${esc(q)}" in Mumbai. Try a nearby landmark or station.</div>`; return; }
       el.innerHTML = list.map((x, k) => `<button class="item" data-pt="${k}"><span class="pin">${K.icon('map-pin', 20)}</span><span class="loc"><span class="tx"><b>${esc(String(x.display_name).split(',')[0])}</b><small>${esc(String(x.display_name).split(',').slice(1, 4).join(',').trim())}</small></span></span></button>`).join('') + `<div class="note" style="padding:6px 10px">Addresses © OpenStreetMap contributors</div>`;
       el.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { const x = list[+b.dataset.pt]; done({ lat: +x.lat, lon: +x.lon, label: String(x.display_name).split(',')[0] }); });
-    } catch (e) { el.innerHTML = `<div class="empty" style="padding:12px">Address search is not reachable ${framed ? 'in this preview' : 'right now'}. Pick a spot on the map instead.</div>`; }
+    } catch (e) { el.innerHTML = `<div class="empty" style="padding:12px">Address search is not reachable ${framed ? 'in this preview' : 'right now'}. Search a station instead.</div>`; }
   }
   function openMapPick(which, done) {
     let ov = $('#mp-ov'); if (!ov) { ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'mp-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Pick a spot on the map'); $('#shell').appendChild(ov); }
@@ -1645,7 +1642,7 @@
         ${road}
         <div class="srcline">${SRCLINE} Walking and auto times to and from stations are straight-line estimates.</div>
       </div>${ldFab(R.options.flatMap(o => o.p.legs))}`;
-    const m = $('#map'); const marks = []; const best = R.options[0];
+    const m = $('#map') || {}; const marks = []; const best = R.options[0];
     m._opts = { marks: best ? [{ name: best.a.station, html: 'Start', cls: 'pin', color: '#101010' }, { name: best.b.station, html: 'End', cls: 'pin end', color: '#FFC12B' }] : [], route: best ? best.p.legs : null, focus: best ? best.p.legs.flatMap(l => [l.from, l.to]) : ['DADAR'] };
     { const pts = [S.startPt, S.endPt].filter(Boolean).map(q => [q.lat, q.lon]); if (pts.length && best) m._opts.box = pts.concat(best.p.legs.flatMap(l => [l.from, l.to]).map(n => E.position(n)).filter(Boolean).map(q => [q.lat, q.lon])); }
     mountMap(m, m._opts);

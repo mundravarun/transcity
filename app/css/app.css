@@ -892,3 +892,8 @@ h3.sub .cnt{font-family:var(--font-data);opacity:.7}
 .sheet.rsheet{margin-top:0;border-radius:0;border-top:0}
 @media (min-width:980px){.view>.rbar{max-width:none}}
 .sheet.rsheet>.grab{display:none}
+/* v1.4.2: no maps. The floating buttons that sat on the map become a plain bar above the screen */
+.view>.topbar{position:relative;top:auto;left:auto;right:auto;padding:10px 12px;flex:0 0 auto;background:var(--surface-board)}
+.view>.topbar:has(~.sheet.panel){background:var(--yellow-500)}
+.view>.topbar~.sheet{margin-top:0;border-radius:0;border-top:0}
+.view>.topbar~.sheet>.grab{display:none}
