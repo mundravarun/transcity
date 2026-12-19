@@ -298,7 +298,7 @@
     function peopleRows() {
       const byId = {}; S.an.forEach(a => { byId[docId(a)] = a; });
       return S.people.map(p => { const a = byId[docId(p)] || {}, t = isObj(a.tot) ? a.tot : {}, r = top(a.rt, 1)[0];
-        return { id: docId(p), name: String(p.name || ''), mobile: String(p.mobile || ''), city: p.station ? String(T(p.station)) : String(p.city || ''), joined: p.createdAt || a.first || '', last: [p.lastSeen, a.last].filter(Boolean).sort().pop() || '',
+        return { id: docId(p), name: String(p.name || ''), mobile: String(p.mobile || ''), city: p.station ? String(T(p.station)) + (p.city && p.city !== 'Mumbai' ? ' (' + p.city + ')' : '') : String(p.city || ''),   /* v1.7: Pune members show their city */ joined: p.createdAt || a.first || '', last: [p.lastSeen, a.last].filter(Boolean).sort().pop() || '',
           sessions: num(t.s), plans: num(t.plans), mins: Math.round(num(t.sec) / 60), route: r ? r[0].split('>').map(x => T(x)).join(' → ') : '', device: String(a.device || ''), home: p.places && p.places.home ? String(p.places.home) : '' }; })
         .sort((x, y) => String(y.last).localeCompare(String(x.last)));
     }

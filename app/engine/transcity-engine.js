@@ -13,11 +13,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const ORDER = ['W', 'C', 'H', 'T', 'U'];
-  const SUB_META = { W: { color: '#1E88E5', name: 'Western' }, C: { color: '#E53935', name: 'Central' }, H: { color: '#43A047', name: 'Harbour' }, T: { color: '#8E24AA', name: 'Trans-Harbour' }, U: { color: '#00897B', name: 'Uran' } };
+  const ORDER_ALL = ['W', 'C', 'H', 'T', 'U', 'L'];   // v1.7: the rail networks of whichever city is loaded (Mumbai W-U, Pune L)
+  const SUB_META = { W: { color: '#1E88E5', name: 'Western' }, C: { color: '#E53935', name: 'Central' }, H: { color: '#43A047', name: 'Harbour' }, T: { color: '#8E24AA', name: 'Trans-Harbour' }, U: { color: '#00897B', name: 'Uran' }, L: { color: '#6D4C41', name: 'Pune - Lonavla' } };
   const r = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-  const title = s => String(s).replace(/@B$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/\bJn\b/, 'Jn').replace(/\bCsmt\b/, 'CSMT').replace(/\bCbd\b/, 'CBD').replace(/\bGtb\b/, 'GTB').replace(/\bVnp\b/, 'VNP').replace(/\bRbi\b/, 'RBI').replace(/\bD N\b/, 'D N').replace(/\bJb\b/, 'JB');
+  const title = s => String(s).replace(/@B$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/\bJn\b/, 'Jn').replace(/\bCsmt\b/, 'CSMT').replace(/\bCbd\b/, 'CBD').replace(/\bGtb\b/, 'GTB').replace(/\bVnp\b/, 'VNP').replace(/\bRbi\b/, 'RBI').replace(/\bD N\b/, 'D N').replace(/\bJb\b/, 'JB').replace(/\b(Pcmc|Pmc|Rto|Sndt|Bkc|Mmrda|Mtnl|Bsnl|Iit|Sbi|Pmpml|Msrtc|Cbs|Mhada|Midc|Nmmt|Ac|Emu)\b/g, w => w.toUpperCase());   // v1.7: common initialisms
   const hhmm = m => { m = ((m % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(mi).padStart(2, '0')} ${ap}`; };
   const hm = m => { m = ((m % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}:${String(mi).padStart(2, '0')}`; };
   const istDate = (nowMs) => new Date((nowMs == null ? Date.now() : nowMs) + (330 + new Date().getTimezoneOffset()) * 60000);
@@ -25,6 +25,7 @@
   const svcType = t => ({ S: 'Slow', F: 'Fast', SF: 'Semi-fast' })[(t || 'S').replace(/[^A-Z].*$/, '')] || t;
 
   function create(D, U, P) {
+    const ORDER = ORDER_ALL.filter(n => D.networks[n]);
     const NETS = D.networks;
     if (U.coords_extra) for (const [k, v] of Object.entries(U.coords_extra)) if (!D.coords[k]) D.coords[k] = v;   // v1.5: metro station positions from the December 2026 source station list (suburban positions unchanged)
     for (const n of ORDER) { Object.assign(NETS[n], SUB_META[n]); NETS[n].mode = 'RAIL'; }
@@ -42,6 +43,7 @@
     const SVC_AT = {}; for (const n of ALLNETS) { const m = SVC_AT[n] = {}; NETS[n].services.forEach((sv, si) => { for (const st of sv[6]) { (m[st[0]] = m[st[0]] || []).push(si); } }); }
     const SEG = { W: [r(0, 36)], C: [r(0, 39), [25, ...r(40, 50)]], H: [r(0, 17), [7, ...r(18, 34)]], T: [r(0, 16)], U: [[0, 1, 2], [1, ...r(3, 8)]] };
     for (const k of Object.keys(U.networks)) SEG[k] = [r(0, NETS[k].stations.length - 1)];
+    for (const n of ORDER) if (!SEG[n]) SEG[n] = [r(0, NETS[n].stations.length - 1)];   // v1.7: any other city's rail line is one corridor
     if (U.suburban_segments) Object.assign(SEG, U.suburban_segments);   // v1.6: route shapes that changed with the December 2026 data (Uran adds Targhar and Gavhan)
     // v0.17.1: stations are never merged by name alone, and no station name in the data is changed. A BEST stop whose name
     // matches a train, metro or monorail station, with no routable interchange record linking them, is indexed as its own
@@ -208,5 +210,5 @@
     return create(D, U, P);
   }
 
-  return { create, load, title, hhmm, hm, istDate, nowMinutes, svcType, ORDER, version: '0.10.1' };
+  return { create, load, title, hhmm, hm, istDate, nowMinutes, svcType, ORDER: ORDER_ALL, version: '0.10.1' };
 });

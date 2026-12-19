@@ -35,8 +35,8 @@
       maintenance: false     // full-screen notice with content.maintenance
     },
     content: {
-      cityBand: 'Transcity is currently only in Mumbai',
-      cityBandSub: 'More cities coming',
+      cityBand: 'Currently in Mumbai and Pune',
+      cityBandSub: 'More cities on the way',
       announcement: '',
       maintenance: 'Transcity is being updated. Please check back shortly.',
       tagline: 'Any city. Transcity.',

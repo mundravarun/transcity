@@ -6,10 +6,15 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const view = $('#view');
   try { const pf0 = JSON.parse(localStorage.getItem('tc.profile') || 'null'); const fn0 = pf0 && pf0.name ? String(pf0.name).trim().split(/\s+/)[0] : ''; const tg = document.querySelector('.sp-tag2'); if (fn0 && tg) tg.textContent = `Welcome back, ${fn0}.`; } catch (e) { }
-  const toast = (a, b) => { const t = $('#toast'); t.innerHTML = `${esc(a)}${b ? `<br><small>${esc(b)}</small>` : ''}`; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1800); };
+  const toast = (a, b, ms) => { const t = $('#toast'); t.innerHTML = `${esc(a)}${b ? `<br><small>${esc(b)}</small>` : ''}`; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms || 1800); };
 
+  // v1.7: two cities. Each has its own data folder; the choice is remembered on this device and switching reloads the app.
+  const CITY_LIST = [{ id: 'mumbai', name: 'Mumbai', dir: 'data/', modes: 'Local train, BEST bus, Metro, ferries, MSRTC, auto and taxi' }, { id: 'pune', name: 'Pune', dir: 'data/pune/', modes: 'Pune - Lonavla local, Pune Metro, PMPML bus, MSRTC' }];
+  const CITY = (() => { let c = 'mumbai'; try { const v = JSON.parse(localStorage.getItem('tc.city') || 'null'); if (CITY_LIST.some(x => x.id === v)) c = v; } catch (e) { } return CITY_LIST.find(x => x.id === c); })();
+  window.TC_CITY = CITY.id;
   let E;
-  try { E = await TranscityEngine.load('data/data.json', 'data/unified.json', null, 'data/platforms.json'); }
+  const DV = '?v=1.7.0';   // data version: a new release never reads yesterday's cached timetable
+  try { E = await TranscityEngine.load(CITY.dir + 'data.json' + DV, CITY.dir + 'unified.json' + DV, null, CITY.dir + 'platforms.json' + DV); }
   catch (e) { view.innerHTML = `<div class="sheet flat"><div class="banner warn">${TCKit.icon('triangle-alert', 20)}<div><b>Could not load the timetable data</b>${esc(e.message)}. Serve the project over HTTP (see README) and reload.</div></div></div>`; return; }
   const { NETS, ORDER, STATIONS, MODE, FT, BUSEST, title, hhmm, hm, netMode, isBus, svcType, srcLine, modeSrc } = E;
   const A = TranscityAdvisor.create(E);   // recommendations on top of the timetable (engine/transcity-advisor.js); never changes data
@@ -29,17 +34,25 @@
   const CHEV = `<span class="chev">${K.icon('chevron-right', 20)}</span>`;
   const BRAND_MARK = K.logo(13);
   // display colours on the kit's line palette (presentation only; the data's own colours are not used for display)
-  const LINEVAR = { W: '--line-blue', C: '--line-red', H: '--line-green', T: '--line-violet', U: '--line-yellow', M1: '--line-blue', M2A: '--line-yellow', M2B: '--line-pink', M3: '--line-aqua', M7: '--line-red', NM1: '--line-orange', MO: '--line-magenta', B: '--line-red' };
+  const LINEVAR = { W: '--line-blue', C: '--line-red', H: '--line-green', T: '--line-violet', U: '--line-yellow', M1: '--line-blue', M2A: '--line-yellow', M2B: '--line-pink', M3: '--line-aqua', M7: '--line-red', NM1: '--line-orange', L: '--line-red', PM1: '--line-violet', PM2: '--line-aqua', MO: '--line-magenta', B: '--line-red' };
   Object.keys(LINEVAR).forEach(n => { if (NETS[n]) NETS[n].color = K.LINEHEX[LINEVAR[n]]; });
   const lc = n => `var(${LINEVAR[n] || '--line-grey'})`, lco = n => K.onColor(`var(${LINEVAR[n] || '--line-grey'})`);
   const MC = { RAIL: 'var(--local-maroon)', BUS: 'var(--mode-bus)', METRO: 'var(--mode-metro)', MONO: 'var(--mode-mono)', FERRY: 'var(--mode-ferry)', MSRTC: 'var(--mode-bus)', AUTO: 'var(--mode-auto)', TAXI: 'var(--mode-taxi)', WALK: 'var(--mode-walk)' };
   const KIND = { RAIL: 'Railway station', METRO: 'Metro station', MONO: 'Monorail station', BUS: 'Bus stop' };
-  const LET = { W: 'W', C: 'C', H: 'H', T: 'T', U: 'U', M1: '1', M2A: '2A', M2B: '2B', M3: '3', M7: '7', NM1: 'NM1', MO: 'MR', B: 'B' };
+  const LET = { W: 'W', C: 'C', H: 'H', T: 'T', U: 'U', M1: '1', M2A: '2A', M2B: '2B', M3: '3', M7: '7', NM1: 'NM1', L: 'L', PM1: 'P', PM2: 'A', MO: 'MR', B: 'B' };
   // LineBadge: rectangle, 8px radius, text colour from OnColor (WCAG ink vs white)
   const roundel = (n, cls) => `<span class="roundel ${cls || ''}" style="background:${lc(n)};color:${lco(n)}" title="${esc(NETS[n].name)}" aria-label="${esc(NETS[n].name)}">${esc(LET[n] || '')}</span>`;
   // mode glyphs: one per mode, everywhere (kit ModeIcon); Monorail is constructed on the kit's rules (not in the kit)
   const GM = { RAIL: 'rail', BUS: 'bus', METRO: 'metro', MONO: 'mono', FERRY: 'ferry', AUTO: 'auto', TAXI: 'taxi', WALK: 'walk', MSRTC: 'msrtc', BIKE: 'bike', CAR: 'cab' };
-  const MNAME = { RAIL: 'Local train', BUS: 'BEST bus', METRO: 'Metro', MONO: 'Monorail', FERRY: 'Ferry', AUTO: 'Auto-rickshaw', TAXI: 'Taxi', WALK: 'Walk', MSRTC: 'MSRTC bus', BIKE: 'Bike', CAR: 'Car' };
+  const MNAME = { RAIL: 'Local train', BUS: (E.U.modes.BUS.label || 'BEST') + ' bus', METRO: 'Metro', MONO: 'Monorail', FERRY: 'Ferry', AUTO: 'Auto-rickshaw', TAXI: 'Taxi', WALK: 'Walk', MSRTC: 'MSRTC bus', BIKE: 'Bike', CAR: 'Car' };
+
+  // v1.7: bus routes without timings (PMPML in Pune): the routes that run from one stop to the other, never a time
+  const busStopsFor = k => { if (!k || !NETS.B) return []; const base = String(k).replace(/@B$/, ''); const out = new Set(); [k, base, base + '@B'].forEach(x => (STATIONS[x] || []).forEach(e => { if (e.net === 'B') out.add(e.idx); })); return [...out]; };
+  const untimedBus = (a, b) => { if (E.U.modes.BUS.timed !== false || !NETS.B) return ''; const A0 = busStopsFor(a), B0 = busStopsFor(b); if (!A0.length || !B0.length) return '';
+    const seen = new Set(); const rows = [];
+    NETS.B.services.forEach((sv, si) => { const st = sv[6].map(x => x[0]); let ia = -1; for (let i = 0; i < st.length; i++) { if (ia < 0 && A0.includes(st[i])) ia = i; else if (ia >= 0 && B0.includes(st[i])) { const key = sv[0]; if (!seen.has(key)) { seen.add(key); rows.push({ sv, si, n: i - ia }); } break; } } });
+    if (!rows.length) return ''; rows.sort((x, y) => x.n - y.n);
+    return `<h2 class="sec">By ${esc(MNAME.BUS)} <span class="tag">No timings in our data</span></h2><div class="card" id="list-untimed">${rows.slice(0, 12).map(r => `<a class="linerow" href="#/busroute/${r.si}">${busNo(r.sv)}<span class="nm">${esc(title(NETS.B.stations[r.sv[1]]))} → ${esc(title(NETS.B.stations[r.sv[2]]))}<small>${r.n} stop${r.n === 1 ? '' : 's'} between your stops</small></span>${CHEV}</a>`).join('')}</div>`; };
   const GSIZE = { xs: 20, sm: 20, lg: 32 };
   const mi = (m, cls) => K.glyph(GM[m] || 'metro', GSIZE[cls] || 24, { cls: 'mi' });
   const RSIZE = { xs: 20, sm: 24, lg: 48 };
@@ -100,8 +113,11 @@
 
   // ---------- UI state
   const S = { start: null, end: null, time: null, mode: 'leave', results: null, recents: [], saved: [], near: null, stationBack: '#/', loc: null, onboarded: false, nearMode: 'ALL' };
-  const ls = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  // v1.7: anything holding station names is kept per city (Mumbai keeps the original keys, so nothing saved before is lost)
+  const PER_CITY = ['tc.places', 'tc.commutes', 'tc.fav', 'tc.recents', 'tc.saved', 'tc.disrupt', 'tc.reports', 'tc.stats', 'tc.area'];
+  const ck = k => CITY.id !== 'mumbai' && PER_CITY.includes(k) ? k + '@' + CITY.id : k;
+  const ls = (k, d) => { try { const v = JSON.parse(localStorage.getItem(ck(k))); return v == null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(ck(k), JSON.stringify(v)); return true; } catch (e) { return false; } };
   S.recents = (ls('tc.recents', []) || []).filter(r => r && STATIONS[r.a] && STATIONS[r.b]).slice(0, 6);
   S.saved = (ls('tc.saved', []) || []).filter(n => STATIONS[n]).slice(0, 12);
   S.onboarded = !!ls('tc.onboarded', false);
@@ -128,7 +144,7 @@
     push(now) { if (!PF.signedIn() || !S.profile.name) return; clearTimeout(PF._t); PF._t = setTimeout(() => { TCBackend.adapter.putMyProfile(JSON.parse(JSON.stringify(PF.payload()))).then(() => { S.pfSynced = true; }, () => { S.pfSynced = false; }); }, now ? 0 : 800); },
     async pull() {
       if (!PF.signedIn()) return false; let r = null; try { r = await TCBackend.adapter.getMyProfile(); } catch (e) { return false; } let changed = false;
-      if (r && r.name && !S.profile.name) { S.profile = Object.assign({}, S.profile, { name: String(r.name).slice(0, 60), mobile: String(r.mobile || ''), station: r.station && STATIONS[r.station] ? r.station : '', city: String(r.city || '').slice(0, 40), createdAt: r.createdAt || null, updatedAt: r.updatedAt || null }); lsSet('tc.profile', S.profile); changed = true; }
+      if (r && r.name && !S.profile.name) { S.profile = Object.assign({}, S.profile, { name: String(r.name).slice(0, 60), mobile: String(r.mobile || ''), station: String(r.station || '').slice(0, 80), city: String(r.city || '').slice(0, 40), createdAt: r.createdAt || null, updatedAt: r.updatedAt || null }); lsSet('tc.profile', S.profile); changed = true; }
       if (r && r.prefs && typeof r.prefs === 'object' && ls('tc.prefs', null) == null) { S.prefs = Object.assign({}, S.prefs, r.prefs); lsSet('tc.prefs', S.prefs); applyPrefs(); changed = true; }
       if (r && r.places && !S.places.home && !S.places.work) { ['home', 'work'].forEach(k => { if (r.places[k] && STATIONS[r.places[k]]) S.places[k] = r.places[k]; }); lsSet('tc.places', S.places); changed = true; }
       if (r && Array.isArray(r.saved) && !S.saved.length) { S.saved = r.saved.filter(n => STATIONS[n]).slice(0, 12); lsSet('tc.saved', S.saved); changed = true; }
@@ -295,7 +311,7 @@
       if (r.routes.length && OV.which === 'explore') h += `<h3 class="sub" style="padding:8px 10px 4px">Bus routes</h3>` + r.routes.map(x => `<button class="item" data-busroute="${x.si}"><span class="pin">${K.glyph('bus', 22)}</span><span class="loc"><span class="tx"><b>Route ${esc(x.sv[0])}</b><small>${esc(x.sv[5])} · ${esc(title(NETS.B.stations[x.sv[1]]))} → ${esc(title(NETS.B.stations[x.sv[2]]))}</small></span></span></button>`).join('');
       const geoBtn = (OV.which === 'start' || OV.which === 'end') && f.length >= 3 ? `<button class="item" data-geo="${esc(f)}"><span class="pin">${K.icon('search', 20)}</span><span class="loc"><span class="tx"><b>Search addresses for "${esc(f)}"</b><small>Street, building or area, from OpenStreetMap</small></span></span></button><div id="geo-res"></div>` : '';
       if (h) h += geoBtn;
-      if (!h) { const near = didYouMean(f); h = `<div class="empty" id="sv-empty"><b>No station, stop or landmark called "${esc(f)}"</b>Places are found through BEST stop names; street addresses are not in this data.${near.length ? ' Did you mean:' : ' Try a station, bus stop or landmark name.'}<a class="wlink" target="_blank" rel="noopener" href="${isIOS ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query='}${encodeURIComponent(f + ', Mumbai')}">Find "${esc(f)}" in your maps app to see the nearest station</a></div>` + geoBtn + near.map(item).join(''); }
+      if (!h) { const near = didYouMean(f); h = `<div class="empty" id="sv-empty"><b>No station, stop or landmark called "${esc(f)}"</b>Places are found through BEST stop names; street addresses are not in this data.${near.length ? ' Did you mean:' : ' Try a station, bus stop or landmark name.'}<a class="wlink" target="_blank" rel="noopener" href="${isIOS ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query='}${encodeURIComponent(f + ', ' + CITY.name)}">Find "${esc(f)}" in your maps app to see the nearest station</a></div>` + geoBtn + near.map(item).join(''); }
     }
     L.innerHTML = h;
     L.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { TCBackend.track('search', { station: b.dataset.pick }); closeSearch(); OV.cb && OV.cb({ station: b.dataset.pick }); });
@@ -357,7 +373,7 @@
       <div class="pf-err" id="pf-err" role="alert"></div></div>`;
   const pfRead = () => { const name = $('#pf-name').value.trim().replace(/\s+/g, ' '), station = ($('#pf-station').dataset.st || '').trim(), mob = PF.normMobile($('#pf-mobile').value);
     const err = !name ? 'Please add your name.' : !mob ? 'Please enter a 10-digit Indian mobile number.' : !station || !STATIONS[station] ? 'Please choose the station you live near.' : ''; const e = $('#pf-err'); if (e) e.textContent = err;
-    if (err) { const f = !name ? '#pf-name' : !mob ? '#pf-mobile' : '#pf-station'; $(f).focus(); } return err ? null : { name: name.slice(0, 60), mobile: mob, station }; };
+    if (err) { const f = !name ? '#pf-name' : !mob ? '#pf-mobile' : '#pf-station'; $(f).focus(); } return err ? null : { name: name.slice(0, 60), mobile: mob, station, city: CITY.name }; };
   const pfWire = () => { const b = $('#pf-station'); if (!b) return; b.onclick = () => openSearch('home', r => { if (r && r.station) { b.dataset.st = r.station; b.innerHTML = `<b>${esc(title(r.station))}</b>${CHEV}`; const er = $('#pf-err'); if (er) er.textContent = ''; } }); };
   const pfEnter = btn => view.querySelectorAll('.pf-form input').forEach(inp => { inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } }; inp.oninput = () => { const er = $('#pf-err'); if (er) er.textContent = ''; }; });
   const pfPrivacy = () => TCBackend.adapter.kind === 'http' ? 'Saved with Transcity to personalise your trips. Your number is never shown to other travellers. See Privacy in Profile.' : PF.signedIn() ? 'Saved to your Transcity profile so it follows you to every device you sign in on. Your number is never shown to other travellers.'
@@ -391,7 +407,8 @@
   const MODE_GRID_ALL = [['All', 'ALL', '#/explore'], ['Local', 'RAIL', '#/explore/RAIL'], ['Bus', 'BUS', '#/bus', 'bus'], ['Metro', 'METRO', '#/explore/METRO', 'metro'], ['Monorail', 'MONO', '#/line/MO', 'mono'],
     ['Ferry', 'FERRY', '#/ferry', 'ferry'], ['Auto', 'AUTO', '#/fares/auto'], ['Taxi', 'TAXI', '#/fares/taxi'], ['Cool Cab', 'CAR', '#/fares/coolcab'], ['More', 'MORE', '']];
   const MORE_GRID_ALL = [['MSRTC', 'MSRTC', '#/msrtc', 'msrtc'], ['Lines', 'LINES', '#/explore']];
-  const flagOk = x => !x[3] || TCBackend.flag(x[3]);
+  const CITY_HAS = { MONO: (MODE.MONO.nets || []).length > 0 && MODE.MONO.display !== 'hidden', FERRY: MODE.FERRY.display !== 'hidden', AUTO: !!FT.auto, TAXI: !!FT.taxi, CAR: !!FT.coolcab };
+  const flagOk = x => (!x[3] || TCBackend.flag(x[3])) && CITY_HAS[x[1]] !== false;
   const OFFERS = [];   // future promotions: {title, description, eligibility, expires}; nothing is configured, nothing is invented
   S.places = Object.assign({ home: null, work: null }, ls('tc.places', {}) || {});
   ['home', 'work'].forEach(k => { if (S.places[k] && !STATIONS[S.places[k]]) S.places[k] = null; });
@@ -409,7 +426,7 @@
     const hr = Math.floor(nowM / 60); const mood = hr < 5 ? 'night' : hr < 11 ? 'morning' : hr < 17 ? 'afternoon' : hr < 22 ? 'evening' : 'late';
     const fn = PF.first(); const dn = dayName(today); const wkend = today === 0 || today === 6;
     const MOODTXT = fn ? { night: `Late night, ${fn}? Plan the first train of the morning.`, morning: wkend ? `Happy ${dn}, ${fn}.` : `Good morning, ${fn}.`, afternoon: wkend ? `Happy ${dn}, ${fn}. Where to?` : `Good afternoon, ${fn}. Where to next?`,
-      evening: H ? `Good evening, ${fn}. Heading home to ${title(H)}?` : `Good evening, ${fn}. Heading home?`, late: `Out late, ${fn}? Check the last train before you leave.` } : { night: 'Late night? Plan the first train of the morning.', morning: 'Good morning, Mumbai.', afternoon: 'Good afternoon. Where to next?', evening: 'Good evening. Heading home?', late: 'Out late? Check the last train before you leave.' };
+      evening: H ? `Good evening, ${fn}. Heading home to ${title(H)}?` : `Good evening, ${fn}. Heading home?`, late: `Out late, ${fn}? Check the last train before you leave.` } : { night: 'Late night? Plan the first train of the morning.', morning: `Good morning, ${CITY.name}.`, afternoon: 'Good afternoon. Where to next?', evening: 'Good evening. Heading home?', late: 'Out late? Check the last train before you leave.' };
     const endLabel = k => S[k] ? esc(title(S[k])) : S[k + 'Pt'] ? esc(S[k + 'Pt'].label || 'Pinned spot') : '';
     const st = S.stats; const statsHtml = st.planned ? `<h2 class="sec cm-h">${T('Trip stats')}</h2><div class="card stats"><div class="stat"><b class="num">${st.planned}</b><small>journeys planned</small></div><div class="stat"><b class="num">${st.opened}</b><small>journeys opened</small></div><div class="stat"><b class="num">${st.rideMin}</b><small>min on board (scheduled)</small></div></div>` : '';
     const favHtml = (() => { const f = S.fav; if (!f) return ''; const rows = (STATIONS[f] || []).filter(x => !isBus(x.net)).slice(0, 2).flatMap(x => E.departures(f, x, nowM, 120).filter(d => d.dests.length).map(dr => { const z = dr.dests.flatMap(o => o.l.map(q => ({ q, dest: NETS[x.net].stations[o.dest] }))).sort((a, b) => a.q.dep - b.q.dep).slice(0, 2); return `<div class="frow">${roundel(x.net, 'xs')}<span class="tx"><b>${esc(dr.label.replace(/^(Up|Down) /, ''))}</b><small>${z.map(o => hhmm(o.q.dep) + ' ' + esc(title(o.dest))).join(' · ')}</small></span>${z[0] ? `<span class="tag cd" data-dep="${z[0].q.dep}">${cdText(z[0].q.dep)}</span>` : ''}</div>`; })).slice(0, 4).join('');
@@ -419,7 +436,7 @@
     const pc = String(S.profile.city || '').trim(); const inMum = !pc || /mumbai|bombay|thane|navi|kalyan|dombivli|vasai|virar|panvel|mira|bhayandar|ulhasnagar|badlapur/i.test(pc);
     const greetSub = !S.profile.name && !ls('tc.pfnudge', false) ? `<div class="pend card pfnudge"><a class="row" href="#/me">${K.icon('sparkles', 22)}<span class="tx"><b>Make Transcity yours</b><small>Add your name and city for a planner that knows you</small></span>${CHEV}</a><button class="pend-x" id="pfn-x" aria-label="Not now">${I.CLOSE}</button></div>`
       : !inMum && TCBackend.flag('cityPoll') ? `<a class="citynote" href="#/cities">${K.icon('map-pin', 16)}<span>Transcity covers Mumbai today. Vote to bring it to ${esc(pc)}.</span></a>` : '';
-    view.innerHTML = `${mapBlock('40%')}<div class="topbar"><a class="fab" href="#/settings" aria-label="Settings and preferences">${K.icon('settings', 22)}</a><div class="g"><a class="brandmark" href="#/about" aria-label="Transcity: about and data">${BRAND_MARK}</a><a class="pill citybtn" href="#/city" aria-label="City: Mumbai. Change city">${K.icon('map-pin', 18)}Mumbai${K.icon('chevron-down', 16)}</a></div></div>
+    view.innerHTML = `${mapBlock('40%')}<div class="topbar"><a class="fab" href="#/settings" aria-label="Settings and preferences">${K.icon('settings', 22)}</a><div class="g"><a class="brandmark" href="#/about" aria-label="Transcity: about and data">${BRAND_MARK}</a><a class="pill citybtn" href="#/city" aria-label="City: ${CITY.name}. Change city">${K.icon('map-pin', 18)}${CITY.name}${K.icon('chevron-down', 16)}</a></div></div>
       <div class="sheet panel home-sheet cm">
         <h2 class="greet" data-mood="${mood}">${esc(MOODTXT[mood])}</h2>
         ${greetSub}
@@ -467,13 +484,13 @@
     view.querySelectorAll('[data-dest]').forEach(b => b.onclick = () => { S.end = b.dataset.dest; S.start = null; render(); setTimeout(() => pick('start'), 80); });
   };
   // ---------- CITY: Mumbai is the only city in the data; others are announced, never faked
-  const CITIES = [{ id: 'mumbai', name: 'Mumbai', modes: 'Local train, BEST bus, Metro, Monorail, ferries, auto and taxi' }];
+  const CITIES = CITY_LIST;
   routes.city = () => {
     view.innerHTML = header('Choose city<small>Where you are travelling</small>', '#/') + `<div class="sheet flat">
-        <div class="card">${CITIES.map(c => `<button class="row city on" data-city="${c.id}" aria-pressed="true"><span class="cityic">${K.icon('map-pin', 20)}</span><span class="tx"><b>${esc(c.name)}</b><small>${esc(c.modes)}</small></span><span class="status good" aria-label="Selected">${K.icon('check', 15)}</span></button>`).join('')}</div>
-        <div class="card"><div class="row"><span class="cityic soft">${K.icon('building-2', 20)}</span><span class="tx"><b>More cities coming</b><small>Transcity plans journeys in Mumbai for now.</small></span></div></div>
+        <div class="card">${CITIES.map(c => `<button class="row city${c.id === CITY.id ? ' on' : ''}" data-city="${c.id}" aria-pressed="${c.id === CITY.id}"><span class="cityic">${K.icon('map-pin', 20)}</span><span class="tx"><b>${esc(c.name)}</b><small>${esc(c.modes)}</small></span>${c.id === CITY.id ? `<span class="status good" aria-label="Selected">${K.icon('check', 15)}</span>` : ''}</button>`).join('')}</div>
+        <div class="card"><div class="row"><span class="cityic soft">${K.icon('building-2', 20)}</span><span class="tx"><b>Want Transcity in your city?</b><small>Request it and see how many others have.</small></span></div><a class="row" href="#/cities"><span class="tx"><b>Request your city</b></span>${CHEV}</a></div>
       </div>`;
-    view.querySelectorAll('[data-city]').forEach(b => b.onclick = () => { lsSet('tc.city', b.dataset.city); go('#/'); });
+    view.querySelectorAll('[data-city]').forEach(b => b.onclick = () => { if (b.dataset.city === CITY.id) return go('#/'); lsSet('tc.city', b.dataset.city); TCBackend.track('city_switch', { to: b.dataset.city }); location.hash = '#/'; location.reload(); });
   };
   // ---------- MAPS: the network on one map (supplied station coordinates; schematic links between stations)
   routes.map = () => go('#/');   // v1.4.2: no map screen
@@ -532,7 +549,7 @@
   const legRows = p => p.legs.map((l, li) => { const N = NETS[l.net], m = netMode(l.net); const ni = noteInfo(l.sv); const from = legFrom(l), to = legTo(l);
     const pa = pfOf(l, l.ia), pb = pfOf(l, l.ib); const ac = !isBus(l.net) && acToday(l.sv, dow()); const mins = l.arr - l.dep; const now = E.nowMinutes();
     const cdn = li === 0 && l.dep >= now && l.dep - now <= 180 && tNow() < 1440 ? `<span class="tag cd" data-dep="${l.dep}">${cdText(l.dep)}</span>` : '';
-    const lineName = isBus(l.net) ? `BEST bus ${esc(l.sv[0].replace(/\((Up|Dn)\).*$/, ''))}` : esc(N.name) + (m === 'RAIL' ? ' line' : '');
+    const lineName = isBus(l.net) ? `${esc(MNAME.BUS)} ${esc(l.sv[0].replace(/\((Up|Dn)\).*$/, ''))}` : esc(N.name) + (m === 'RAIL' ? ' line' : '');
     const toward = isBus(l.net) ? `Towards ${esc(title(N.stations[l.sv[2]]))}` : `${esc(title(N.stations[l.sv[2]]))}${m === 'RAIL' ? ' (' + esc(svcType(l.sv[4])) + ')' : ''}`;
     const route = `${esc(title(N.stations[l.sv[1]]))} - ${esc(title(N.stations[l.sv[2]]))}`;
     const F = A.facts(l, dow());
@@ -629,8 +646,8 @@
       const opts = [
         { act: 'walk', ic: mi('WALK', 'sm'), name: 'Walk', t: mins(WALK_KMH), cost: 'Free', kcal: `${kcalOf(MET.walk, mins(WALK_KMH))} kcal` },
         { act: 'bike', ic: mi('BIKE', 'sm'), name: 'Bike', t: mins(BIKE_KMH), cost: 'Free', kcal: `${kcalOf(MET.bike, mins(BIKE_KMH))} kcal` },
-        { act: 'auto', ic: mi('AUTO', 'sm'), name: 'Auto', t: road, cost: `<span class="fare">Rs ${fa.fare}</span>`, kcal: `${kcalOf(MET.sit, road)} kcal` },
-        { act: 'taxi', ic: mi('TAXI', 'sm'), name: 'Taxi', t: road, cost: `<span class="fare">Rs ${ft.fare}</span>`, kcal: `${kcalOf(MET.sit, road)} kcal` }
+        { act: 'auto', ic: mi('AUTO', 'sm'), name: 'Auto', t: road, cost: fa ? `<span class="fare">Rs ${fa.fare}</span>` : 'Fare not in data', kcal: `${kcalOf(MET.sit, road)} kcal` },
+        ft ? { act: 'taxi', ic: mi('TAXI', 'sm'), name: 'Taxi', t: road, cost: `<span class="fare">Rs ${ft.fare}</span>`, kcal: `${kcalOf(MET.sit, road)} kcal` } : null
       ].filter(Boolean).slice(0, 4);
       if (!TCBackend.flag('calories')) opts.forEach(o => { o.kcal = ''; });
       // v1.3: one card for every car option; they share the same road time, so only the fare and the way to book differ
@@ -645,7 +662,7 @@
       : `<h3 class="sub owh">${T('Other ways to get there')}</h3><div class="card other-na"><div class="row">${mi('WALK')}${mi('BIKE')}${mi('AUTO')}${mi('TAXI')}<span class="tx"><b>Estimate unavailable</b><small>One end has no map position in our data, so the distance is unknown.</small></span></div></div>`;
     // planning clock is Mumbai time (IST) on any device; when nothing leaves for an hour or more (e.g. the overnight break), say so plainly
     const first = sched.length ? Math.min(...sched.map(p => p.dep)) : null; const gap = S.mode === 'leave' && first != null ? first - tNow() : 0;
-    const gapNote = gap >= 60 ? `<div class="banner info nightgap" role="status">${mascot('m-row') || K.icon('clock', 20)}<div><b>Nothing leaves ${esc(title(S.start))} until ${hhmm(first)}</b>It is ${hhmm(tNow() % 1440)} in Mumbai${S.time == null ? ' now' : ''}. The timetable has no service on this route before then, so these are the ${tNow() % 1440 < 360 ? 'first scheduled journeys of the morning' : 'next scheduled journeys'}.</div></div>` : '';
+    const gapNote = gap >= 60 ? `<div class="banner info nightgap" role="status">${mascot('m-row') || K.icon('clock', 20)}<div><b>Nothing leaves ${esc(title(S.start))} until ${hhmm(first)}</b>It is ${hhmm(tNow() % 1440)} in ${CITY.name}${S.time == null ? ' now' : ''}. The timetable has no service on this route before then, so these are the ${tNow() % 1440 < 360 ? 'first scheduled journeys of the morning' : 'next scheduled journeys'}.</div></div>` : '';
     const tn = tNow(); const dir = S.mode === 'leave' ? E.direct(S.start, S.end, tn, PO).filter(l => !l.est) : []; const deps = [...new Set(dir.map(l => l.dep))].sort((a, b) => a - b);
     const ctx = [];
     if (S.mode === 'leave') {
@@ -655,7 +672,7 @@
       const ac = dir.filter(l => !isBus(l.net) && acOn(l)).sort((a, b) => a.dep - b.dep)[0]; if (ac && ac.dep - tn <= 180) ctx.push(['snowflake', `Next direct AC train: ${hhmm(ac.dep)}${ac.dep >= 1440 && tn < 1440 ? ' tomorrow' : ''} (${svcType(ac.sv[4])})`, 'ac']);
       if (dow() === 0 && tn < 1440) { const win = (list, from) => list.filter(l => l.dep >= from && l.dep < from + 60).length; const nSun = win(dir, tn), nMon = win(E.direct(S.start, S.end, tn + 1440, PO).filter(l => !l.est), tn + 1440);
         if (nMon >= nSun + 2) ctx.push(['calendar-clock', `Sunday timetable: ${nSun} direct train${nSun === 1 ? '' : 's'} in the next hour (${nMon} at this time on Monday)`, 'sun']); }
-      if (d != null) { const h = tn % 1440; const fa = E.fareEst(FT.auto, d, tn);
+      if (d != null && FT.auto) { const h = tn % 1440; const fa = E.fareEst(FT.auto, d, tn);
         if (h >= 1320) ctx.push(['info', `Auto: about Rs ${fa.day} before midnight, Rs ${fa.nightFare} from 12 am (night fare)`, 'nightfare']);
         else if (gap >= 60 && h < 360) ctx.push(['info', `Can't wait? Auto now: about Rs ${fa.fare} (night fare), about ${mins(ROAD_KMH)} min est.`, 'lateauto']); }
     }
@@ -704,11 +721,12 @@
         ${disruptHtml}<div id="rpt-banner"></div>${arriveHtml}
         ${gapNote}
         ${tipsHtml}
-        <h2 class="sec" id="tt-h">${FAST ? 'Fastest journeys' : noDirect ? 'Journeys with a change' : gapNote ? 'Earliest direct trains' : 'Direct trains'} <small>${dayName(dow())} timetable · Mumbai time</small></h2>
+        <h2 class="sec" id="tt-h">${FAST ? 'Fastest journeys' : noDirect ? 'Journeys with a change' : gapNote ? 'Earliest direct trains' : 'Direct trains'} <small>${dayName(dow())} timetable · ${esc(CITY.name)} time</small></h2>
         ${!FAST && TCBackend.flag('fastMode') ? `<div class="fasthint">${K.icon('zap', 14)}<span>${noDirect ? 'No direct train on this route, so journeys with one change are shown.' : fastGain ? `Fast mode can get you there about ${fastGain.g} min sooner with a change at ${esc(fastGain.via)}.` : 'Direct trains only, no changes. Turn on Fast mode to include journeys with a change.'}</span></div>` : ''}
         <div class="card" id="list-sched">${sched.length ? sched.map((p, k) => card(p, res.indexOf(p)) + (k === 2 ? adHtml('results_inline') : '')).join('') : `<div class="empty" id="no-route">${mascot('m-empty')}<b>No train, metro or monorail journey found</b>${noRouteReasons(S.start, S.end).map(r => `<div style="margin-top:6px">${esc(r)}</div>`).join('')}</div>`}</div>
         ${hasMore ? `<button class="pill wide loadmore" id="load-more">${K.icon('chevron-down', 16)}Load more journeys <small>${Math.min(PAGE, pool.length - shown)} more</small></button>` : sched.length >= PAGE ? `<div class="note endlist">That's every ${FAST ? 'journey' : 'direct train'} for the next ${S.mode === 'arrive' ? 'few hours' : '24 hours'} up to ${MAXT} options.</div>` : ''}
         ${other.length ? `<h2 class="sec">Using transport you turned off</h2><div class="card" id="list-other">${other.map(p => card(p, res.indexOf(p))).join('')}</div>` : ''}
+        ${untimedBus(S.start, S.end)}
         ${est.length ? `<h2 class="sec">By bus <span class="tag est">Estimated times</span></h2><div class="card" id="list-bus">${est.map(p => card(p, res.indexOf(p))).join('')}</div>` : `<div class="card" id="list-bus" hidden></div>`}
         <div class="srcline">${SRCLINE}</div>
       </div>${ldFab([...(recs || []).map(r => r.p), ...sched, ...other].flatMap(p => p.legs))}`;
@@ -725,7 +743,7 @@
     const odAfter = $('.odbar'); $('#f-start').onclick = () => openInline($('#f-start'), 'start', r => { setEnd('start', r); if (!endsReady()) render(); }, odAfter); $('#f-end').onclick = () => openInline($('#f-end'), 'end', r => { setEnd('end', r); if (!endsReady()) render(); }, odAfter);
     view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => go('#/journey/' + b.dataset.j));
     wireAsk(recs, sched, res);
-    view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const a = b.dataset.act; TCBackend.track('other_way', { feature: a }); if (a === 'walk') toast(`About ${mins(WALK_KMH)} min on foot, about ${kcalOf(MET.walk, mins(WALK_KMH))} kcal`, `${d.toFixed(1)} km estimated distance; no walking route in our data`); else if (a === 'bike') toast(`About ${mins(BIKE_KMH)} min by bike, about ${kcalOf(MET.bike, mins(BIKE_KMH))} kcal`, `${d.toFixed(1)} km at ${BIKE_KMH} km/h; no cycle route in our data`); else if (a === 'car') toast(`About ${mins(ROAD_KMH)} min by car`, `At an assumed ${ROAD_KMH} km/h; no traffic data`); else go('#/fares/' + a); });
+    view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const a = b.dataset.act; TCBackend.track('other_way', { feature: a }); if (a === 'walk') toast(`About ${mins(WALK_KMH)} min on foot, about ${kcalOf(MET.walk, mins(WALK_KMH))} kcal`, `${d.toFixed(1)} km estimated distance; no walking route in our data`); else if (a === 'bike') toast(`About ${mins(BIKE_KMH)} min by bike, about ${kcalOf(MET.bike, mins(BIKE_KMH))} kcal`, `${d.toFixed(1)} km at ${BIKE_KMH} km/h; no cycle route in our data`); else if (a === 'car') toast(`About ${mins(ROAD_KMH)} min by car`, `At an assumed ${ROAD_KMH} km/h; no traffic data`); else if (a === 'auto' && !FT.auto) toast(`About ${mins(ROAD_KMH)} min by auto`, `No ${CITY.name} auto fare table in our data`); else go('#/fares/' + a); });
     S._ms = ms; wireLd();
   };
 
@@ -835,12 +853,14 @@
 
   // ---------- FARES
   routes.fares = ([kind]) => {
-    const tbl = FT[kind] || FT.auto; const d = S.start && S.end ? E.km(S.start, S.end) : null; const e = E.fareEst(tbl, d, tNow());
+    const tbl = FT[kind] || FT.auto;
+    if (!tbl) { view.innerHTML = header('Fares', '#/') + `<div class="sheet flat"><div class="card"><div class="empty"><b>No ${kind === 'taxi' ? 'taxi' : 'auto'} fare table for ${esc(CITY.name)} in our data</b>Ride times are still estimated from the distance.</div></div></div>`; return; }   // v1.7
+    const d = S.start && S.end ? E.km(S.start, S.end) : null; const e = E.fareEst(tbl, d, tNow());
     const lbl = { auto: 'Auto-rickshaw', taxi: 'Taxi', coolcab: 'Cool Cab' }[kind] || 'Auto-rickshaw';
     view.innerHTML = header(`${esc(lbl)} <small>fare estimate</small>`, '#/results') + `<div class="sheet flat">
         <div class="seg2">${['auto', 'taxi', 'coolcab'].map(k => `<button class="${k === kind ? 'on' : ''}" data-k="${k}">${k === 'auto' ? 'Auto' : k === 'taxi' ? 'Taxi' : 'Cool Cab'}</button>`).join('')}</div>
         ${e ? `<div class="card"><div class="row"><span class="tx"><b>Estimated fare</b><small>${e.night ? 'Night fare (00:00-05:59)' : 'Day fare'} · ${d.toFixed(1)} km${e.beyond ? ' (beyond the table)' : ''}</small></span><span class="r"><span class="fare" style="font-size:34px">Rs ${e.fare}</span><small>estimate</small></span></div><div class="row"><span class="tx"><b>Day fare</b></span><span class="r">Rs ${e.day}</span></div><div class="row"><span class="tx"><b>Night fare</b><small>00:00-05:59</small></span><span class="r">Rs ${e.nightFare}</span></div></div>` : `<div class="card"><div class="empty"><b>No estimate</b>One end has no map position in this data, so the distance is unknown.</div></div>`}
-        <div class="banner info">${I.INFO}<div><b>Estimate, not a quote</b>Looked up from the Mumbai ${esc(tbl.category)} fare table (${esc(tbl.effective_as_stated)}) using straight-line distance x 1.25, not the route a driver takes. Waiting time and luggage are extra. Booking is not available in Transcity.</div></div>
+        <div class="banner info">${I.INFO}<div><b>Estimate, not a quote</b>Looked up from the ${esc(CITY.name)} ${esc(tbl.category)} fare table (${esc(tbl.effective_as_stated)}) using straight-line distance x 1.25, not the route a driver takes. Waiting time and luggage are extra. Booking is not available in Transcity.</div></div>
       </div>`;
     view.querySelectorAll('[data-k]').forEach(b => b.onclick = () => go('#/fares/' + b.dataset.k));
   };
@@ -850,7 +870,7 @@
   const stationCard = (name, t, limitRows, modeFilter) => {
     const entries = (STATIONS[name] || []).filter(x => !modeFilter || modeFilter === 'ALL' || netMode(x.net) === modeFilter);
     return entries.map(x => { const N = NETS[x.net]; const deps = E.departures(name, x, t, 240); const any = deps.some(dr => dr.dests.length);
-      return `<div class="card"><a class="row" href="${isBus(x.net) ? '#/bus' : '#/line/' + x.net}" style="min-height:60px">${isBus(x.net) ? modeRoundel('BUS') : roundel(x.net)}<span class="tx"><b>${esc(isBus(x.net) ? 'BEST bus' : N.name + (netMode(x.net) === 'RAIL' ? ' line' : ''))}</b><small>${esc(KIND[netMode(x.net)])}${x.alias ? ' · ' + esc(title(x.alias)) : ''}${isBus(x.net) ? ' · first-stop times scheduled, others estimated' : ' · scheduled departures'}</small></span>${CHEV}</a>
+      return `<div class="card"><a class="row" href="${isBus(x.net) ? '#/bus' : '#/line/' + x.net}" style="min-height:60px">${isBus(x.net) ? modeRoundel('BUS') : roundel(x.net)}<span class="tx"><b>${esc(isBus(x.net) ? MNAME.BUS : N.name + (netMode(x.net) === 'RAIL' ? ' line' : ''))}</b><small>${esc(KIND[netMode(x.net)])}${x.alias ? ' · ' + esc(title(x.alias)) : ''}${isBus(x.net) ? ' · first-stop times scheduled, others estimated' : ' · scheduled departures'}</small></span>${CHEV}</a>
         ${deps.map(dr => dr.dests.length ? `<div class="inset"><div class="dirhd">${I.DIR}${esc(dr.label)}</div>${dr.dests.slice(0, limitRows).map(o => `<a class="row" style="min-height:46px" href="${isBus(x.net) ? '#/busroute/' + o.l[0].si : '#/line/' + x.net}" aria-label="${esc(title(N.stations[o.dest]))}: ${o.l.slice(0, 3).map(z => Math.max(0, z.dep - t)).join(', ')} min"><span class="tx"><b>${esc(title(N.stations[o.dest]))}</b><small>${esc([...new Set(o.l.slice(0, 3).map(z => isBus(x.net) ? z.sv[0].replace(/\((Up|Dn)\).*$/, '') : svcType(z.sv[4])))].join(' / '))}</small></span><span class="r"><span class="mins">${o.l.slice(0, 3).map(z => Math.max(0, z.dep - t)).join(', ')} <small>min</small></span><small>${o.l[0].est ? 'estimated' : 'scheduled'}</small></span></a>`).join('')}</div>` : '').join('')}
         ${any ? '' : `<div class="empty">No departures in the next 4 hours after ${esc(hhmm(t))} on ${dayName(dow())}.</div>`}</div>`; }).join('');
   };
@@ -1144,7 +1164,7 @@
     if (!plan) body = `<div class="card"><div class="empty"><div class="ill">${K.icon(O[2], 36)}</div><b>Not enough mapped places in ${esc(C.A.n)} for this plan</b>OpenStreetMap has too few suitable places close together here. Try Fort and Kala Ghoda, Girgaon and Chowpatty or Bandra West.</div></div>`;
     else {
       const left = 1000 - plan.autoRs;
-      const budget = kind === 'date' ? `<div class="card obudget"><div class="row">${K.icon('ticket', 22)}<span class="tx"><b>Known costs: Rs ${plan.autoRs}</b><small>${plan.autoRs ? 'Auto fares, estimated from the Mumbai fare table' : 'Every leg is a walk'}${plan.rows.some(r => r.s.p.fee === 'no') ? '; free entry where OpenStreetMap says so' : ''}</small></span></div><div class="row">${K.icon('coffee', 22)}<span class="tx"><b>Food and drinks: about Rs ${left} left to stay under Rs 1,000</b><small>Menu prices are not in OpenStreetMap, so Transcity cannot promise the total. Check prices when you order.</small></span></div></div>` : '';
+      const budget = kind === 'date' ? `<div class="card obudget"><div class="row">${K.icon('ticket', 22)}<span class="tx"><b>Known costs: Rs ${plan.autoRs}</b><small>${plan.autoRs ? `Auto fares, estimated from the ${CITY.name} fare table` : 'Every leg is a walk'}${plan.rows.some(r => r.s.p.fee === 'no') ? '; free entry where OpenStreetMap says so' : ''}</small></span></div><div class="row">${K.icon('coffee', 22)}<span class="tx"><b>Food and drinks: about Rs ${left} left to stay under Rs 1,000</b><small>Menu prices are not in OpenStreetMap, so Transcity cannot promise the total. Check prices when you order.</small></span></div></div>` : '';
       const stopsHtml = `<ol class="otl">${plan.rows.map((r, i) => `<li><div class="oleg">${r.leg.how === 'walk' ? K.icon('footprints', 16) + `${r.leg.mins} min walk (est.)` : mi('AUTO', 'sm') + `Auto about ${r.leg.mins} min${r.leg.rs ? `, about Rs ${r.leg.rs}` : ''} (est.)`}</div>
           <a class="ostop" href="#/place/${encodeURIComponent(r.s.p.id)}"><span class="pic g-${r.s.p.g}">${catIcon(r.s.p, 20)}</span><span class="tx"><small class="otime">${hhmm(r.at % 1440)} · stop ${i + 1}</small><b>${esc(r.s.p.n)}</b><small>${esc(catName(r.s.p))}${r.s.p.fee === 'no' ? ' · free entry' : r.s.p.g === 'eat' ? ' · prices not listed' : ''} · allow about ${r.s.stay} min (suggestion)</small>${openTag(r.s.p)}</span>${CHEV}</a></li>`).join('')}
           <li class="oend"><div class="oleg">${K.icon('footprints', 16)}${walkMin(plan.backM)} min walk back (est.)</div><div class="ostop"><span class="pic">${C.st ? locBadge(C.st, 'xs') : K.icon('map-pin', 18)}</span><span class="tx"><small class="otime">about ${hhmm(plan.end % 1440)}</small><b>Back at ${esc(C.from)}</b></span></div></li></ol>`;
@@ -1208,9 +1228,9 @@
     view.innerHTML = header(only ? `${SECT[only] || 'Lines'}<small>Lines and timetables</small>` : 'Lines<small>Lines, routes, stops and fares</small>', '#/') + `<div class="sheet flat">
         <button class="searchbar" id="ex-search" aria-label="Search stations, stops and bus routes"><span class="sic">${I.SEARCH}</span><span class="muted" style="flex:1;font-weight:500;font-size:17px">Station, stop or bus route</span></button>
         ${show('RAIL') ? `<h3 class="sub">Local train</h3><div class="card">${ORDER.map(n => `<a class="linerow" href="#/line/${n}">${roundel(n)}<span class="nm">${esc(NETS[n].name)} line<small>${NETS[n].stations.length} stations</small></span>${CHEV}</a>`).join('')}</div>` : ''}
-        ${show('BUS') && TCBackend.flag('bus') ? `<h3 class="sub">BEST bus</h3><div class="card"><a class="linerow" href="#/bus">${modeRoundel('BUS')}<span class="nm">Routes and stops<small>Origin departures scheduled; other stops estimated</small></span>${CHEV}</a></div>` : ''}
+        ${show('BUS') && TCBackend.flag('bus') ? `<h3 class="sub">${esc(MNAME.BUS)}</h3><div class="card"><a class="linerow" href="#/bus">${modeRoundel('BUS')}<span class="nm">Routes and stops<small>${E.U.modes.BUS.timed === false ? 'Routes with their stops; no timings in our data' : 'Origin departures scheduled; other stops estimated'}</small></span>${CHEV}</a></div>` : ''}
         ${show('METRO') && TCBackend.flag('metro') ? `<h3 class="sub">Metro</h3><div class="card">${E.U.modes.METRO.nets.filter(n => NETS[n]).map(n => `<a class="linerow" href="#/line/${n}">${roundel(n)}<span class="nm">${esc(NETS[n].name)}<small>${NETS[n].stations.length} stations</small></span>${CHEV}</a>`).join('')}${E.U.metro_line_metadata.filter(m => m.city === 'mumbai' && m.timetable_available === 'no').map(m => `<div class="linerow meta" data-meta="${esc(m.line_id)}">${K.glyph('metro', 32)}<span class="nm">${esc(m.line_name)}<small>No timetable in this data; not used for journeys</small></span><span class="tag flag">No timetable</span></div>`).join('')}</div>` : ''}
-        ${show('MONO') && TCBackend.flag('mono') ? `<h3 class="sub">Monorail</h3><div class="card"><a class="linerow" href="#/line/MO">${roundel('MO')}<span class="nm">${esc(NETS.MO.name)}<small>${NETS.MO.stations.length} stations${E.planningOn('MONO') ? '' : ' · off in planner'}</small></span>${CHEV}</a></div>` : ''}
+        ${show('MONO') && TCBackend.flag('mono') && NETS.MO ? `<h3 class="sub">Monorail</h3><div class="card"><a class="linerow" href="#/line/MO">${roundel('MO')}<span class="nm">${esc(NETS.MO.name)}<small>${NETS.MO.stations.length} stations${E.planningOn('MONO') ? '' : ' · off in planner'}</small></span>${CHEV}</a></div>` : ''}
         ${show('FERRY') && TCBackend.flag('ferry') ? `<h3 class="sub">Ferries</h3><div class="card"><a class="linerow" href="#/ferry">${modeRoundel('FERRY')}<span class="nm">Ferry routes<small>First and last sailing per route</small></span>${CHEV}</a></div>` : ''}
         ${show('AUTO') ? `<h3 class="sub">Auto-rickshaw and taxi</h3><div class="card"><a class="linerow" href="#/fares/auto">${modeRoundel('AUTO')}<span class="nm">Fare estimates<small>Mumbai fare tables</small></span>${CHEV}</a></div>` : ''}
         ${show('MSRTC') && TCBackend.flag('msrtc') ? `<h3 class="sub">MSRTC <span class="tag sched" style="margin-left:4px">intercity</span></h3><div class="card"><a class="linerow" href="#/msrtc">${modeRoundel('MSRTC')}<span class="nm">Intercity routes<small>Find a route by town; not used for Mumbai journeys</small></span>${CHEV}</a></div>` : ''}
@@ -1237,13 +1257,13 @@
   // ---------- BUS routes and stops
   routes.bus = ([tab, q]) => {
     tab = tab || 'routes'; q = q || ''; const f = q.trim().toUpperCase();
-    view.innerHTML = header('BEST bus<small>Routes and stops</small>', '#/explore') + `<div class="sheet flat">
+    view.innerHTML = header(`${esc(MNAME.BUS)}<small>Routes and stops</small>`, '#/explore') + `<div class="sheet flat">
         <div class="seg2"><button class="${tab === 'routes' ? 'on' : ''}" data-tab="routes">Routes</button><button class="${tab === 'stops' ? 'on' : ''}" data-tab="stops">Stops</button></div>
         <div class="searchbar"><span class="sic">${I.SEARCH}</span><input id="bus-q" placeholder="${tab === 'routes' ? 'Route number, e.g. 1, A-1, 521' : 'Stop name'}" value="${esc(q)}" autocomplete="off" aria-label="${tab === 'routes' ? 'Search bus routes' : 'Search bus stops'}"></div>
-        <div class="card" id="bus-list"></div><div class="note">Departure times are timetabled at each route's first stop only; times at later stops are estimates.</div></div>`;
+        <div class="card" id="bus-list"></div><div class="note">${E.U.modes.BUS.timed === false ? 'Each route with its stops in order. The source has no timings, so no bus times are shown.' : "Departure times are timetabled at each route's first stop only; times at later stops are estimates."}</div></div>`;
     const L = $('#bus-list');
     if (tab === 'routes') { const list = NETS.B.services.map((sv, si) => ({ sv, si })).filter(x => !f || x.sv[0].toUpperCase().startsWith(f) || x.sv[0].toUpperCase().includes('(' + f)).slice(0, 60);
-      L.innerHTML = list.map(x => `<a class="linerow" href="#/busroute/${x.si}">${busNo(x.sv)}<span class="nm">${esc(title(NETS.B.stations[x.sv[1]]))} → ${esc(title(NETS.B.stations[x.sv[2]]))}<small>${esc(x.sv[5])} · ${x.sv[6].length} stops · ${x.sv[9].length} departures a day</small></span>${CHEV}</a>`).join('') || `<div class="empty">No route matches "${esc(q)}"</div>`; }
+      L.innerHTML = list.map(x => `<a class="linerow" href="#/busroute/${x.si}">${busNo(x.sv)}<span class="nm">${esc(title(NETS.B.stations[x.sv[1]]))} → ${esc(title(NETS.B.stations[x.sv[2]]))}<small>${esc(x.sv[5])} · ${x.sv[6].length} stops${E.U.modes.BUS.timed === false ? '' : ` · ${x.sv[9].length} departures a day`}</small></span>${CHEV}</a>`).join('') || `<div class="empty">No route matches "${esc(q)}"</div>`; }
     else { const list = f ? NETS.B.stations.map((n, i) => ({ n: E.keyOf('B', i), i })).filter(x => x.n.includes(f)).slice(0, 60) : [];
       L.innerHTML = list.map(x => `<a class="linerow" href="#/station/${encodeURIComponent(x.n)}">${modeRoundel('BUS', 'sm')}<span class="nm">${esc(title(x.n))}<small>${(E.SVC_AT.B[x.i] || []).length} routes</small></span>${CHEV}</a>`).join('') || `<div class="empty">${f ? `No stop matches "${esc(q)}"` : 'Type a stop name'}</div>`; }
     view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(`#/bus/${b.dataset.tab}/${encodeURIComponent($('#bus-q').value)}`));
@@ -1268,7 +1288,7 @@
     const blocks = entries.map(x => { const N = NETS[x.net]; return E.departures(name, x, t, 240).filter(d => d.dests.length).map(dr => {
       const rows = dr.dests.flatMap(o => o.l.slice(0, 3).map(z => ({ z, dest: N.stations[o.dest] }))).sort((a, b) => a.z.dep - b.z.dep).slice(0, 6);
       return `<div class="bd-block"><div class="bd-h">${roundel(x.net, 'sm')}<span>${esc(N.name)}${netMode(x.net) === 'RAIL' ? ' line' : ''} · ${esc(dr.label)}</span></div>${rows.map(r => `<div class="bd-row"><span class="bd-t">${hhmm(r.z.dep)}</span><span class="bd-d">${esc(title(r.dest))}<small>${esc([svcType(r.z.sv[4]), acToday(r.z.sv, dow()) ? 'AC' : '', (noteInfo(r.z.sv).cars ? noteInfo(r.z.sv).cars + ' car' : ''), pfDep(r.z, x) ? 'Platform ' + pfDep(r.z, x) : ''].filter(Boolean).join(' · '))}</small></span><span class="bd-m" ${S.time == null ? `data-dep="${r.z.dep}"` : ''}>${S.time == null ? cdText(r.z.dep) : ''}</span></div>`).join('')}</div>`; }).join(''); }).join('');
-    view.innerHTML = header(`${esc(title(name))}<small>Departure board · scheduled times, not live</small>`, '#/station/' + encodeURIComponent(name)) + `<div class="sheet flat board-sheet"><div class="bd">${blocks || `<div class="empty">${mascot('m-empty')}<b>No departures in the next 4 hours</b>After ${hhmm(t)} on ${dayName(dow())} in the timetable.</div>`}</div><div class="note">From the static timetable on the Mumbai clock. Platform numbers are from the supplied timetable data where it has them.</div></div>`;
+    view.innerHTML = header(`${esc(title(name))}<small>Departure board · scheduled times, not live</small>`, '#/station/' + encodeURIComponent(name)) + `<div class="sheet flat board-sheet"><div class="bd">${blocks || `<div class="empty">${mascot('m-empty')}<b>No departures in the next 4 hours</b>After ${hhmm(t)} on ${dayName(dow())} in the timetable.</div>`}</div><div class="note">From the static timetable on India time. Platform numbers are from the supplied timetable data where it has them.</div></div>`;
   };
   // ferry cut-off: last listed sailing relative to the Mumbai clock (times are as listed in the source, 24-hour)
   const ferryStatus = hhmmStr => { const m = /^(\d{1,2}):(\d{2})$/.exec(hhmmStr || ''); if (!m) return ''; let last = +m[1] * 60 + +m[2]; if (last === 0) last = 1440; const now = E.nowMinutes(); const left = last - now;
@@ -1276,7 +1296,7 @@
   const ferryNote = f => { const n = String(f.notes || ''); const fq = (n.match(/freq ([^;]+)/) || [])[1], jt = (n.match(/journey ([^;]+)/) || [])[1];
     return [fq ? (/^\d/.test(fq.trim()) ? 'Every ' + fq.trim().replace(/Mins?/i, 'min').replace(/Hours?/g, m => m.toLowerCase()) : fq.trim().replace(/chaning/, 'changing')) : '', jt ? jt.trim().replace(/Mins?/gi, 'min').replace(/Hours?/g, m => m.toLowerCase()) + ' crossing' : ''].filter(Boolean).join(' · ') || 'Frequency not stated'; };
   // ---------- LINE DOWN? the user marks a line or a section as disrupted; journeys are planned around it (no live feed exists)
-  const LINE_ORDER = ['W', 'C', 'H', 'T', 'U', 'M1', 'M2A', 'M7', 'M3', 'M2B', 'NM1', 'MO'].filter(n => NETS[n]);
+  const LINE_ORDER = ['W', 'C', 'H', 'T', 'U', 'L', 'M1', 'M2A', 'M7', 'M3', 'M2B', 'NM1', 'PM1', 'PM2', 'MO'].filter(n => NETS[n]);
   routes.disrupt = () => {
     const d0 = S._dz || { net: 'W', a: null, b: null }; S._dz = d0; const N = NETS[d0.net];
     view.innerHTML = header('Line down?<small>Plan around a disruption you know about</small>', S.start && S.end ? '#/results' : '#/') + `<div class="sheet flat">
@@ -1429,13 +1449,13 @@
     view.innerHTML = header('MSRTC <small>intercity bus routes</small>', '#/explore') + `<div class="sheet flat">
       <div class="searchbar"><span class="sic">${I.SEARCH}</span><input id="ms-q" placeholder="Town, e.g. Nashik, Pune" value="${esc(q)}" autocomplete="off" aria-label="Search MSRTC routes"></div>
       <div class="card">${hits.map(r => `<div class="srcrow"><b>${esc(title(r[1]))} → ${esc(title(r[2]))}</b>${r[3] ? esc(title(r[3])) : '<span class="muted">no via stated</span>'}</div>`).join('') || `<div class="empty">${f ? `No route matches "${esc(q)}"` : 'Type a town name'}</div>`}</div>
-      <div class="note">Route list only; MSRTC timings are not in this data, so it is not used for Mumbai journeys.</div></div>`;
+      <div class="note">Route list only; MSRTC timings are not in this data, so it is not used for ${esc(CITY.name)} journeys.</div></div>`;
     const inp = $('#ms-q'); let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { history.replaceState(null, '', '#/msrtc/' + encodeURIComponent(inp.value)); const pos = inp.selectionStart; render(); const i2 = $('#ms-q'); i2.focus(); i2.setSelectionRange(pos, pos); }, 120); };
   };
 
   // ---------- SETTINGS (disclosures live here, not on the consumer screens)
   // ---------- PROFILE & PREFERENCES (consumer-facing; technical disclosures live under About and data)
-  const PREF_MODES = [['RAIL', 'Mumbai Local'], ['BUS', 'BEST Bus'], ['METRO', 'Metro'], ['MONO', 'Monorail'], ['FERRY', 'Ferry'], ['AUTO', 'Auto-rickshaw'], ['TAXI', 'Taxi']];
+  const PREF_MODES = [['RAIL', `${CITY.name} Local`], ['BUS', `${E.U.modes.BUS.label || 'BEST'} Bus`], ['METRO', 'Metro'], ['MONO', 'Monorail'], ['FERRY', 'Ferry'], ['AUTO', 'Auto-rickshaw'], ['TAXI', 'Taxi']].filter(([m]) => CITY_HAS[m] !== false);   // v1.7: only what this city has
   const PREF_HOW = { RAIL: 'Shown lower when off', BUS: 'Bus journeys off', METRO: 'Shown lower when off', MONO: 'Monorail journeys off', FERRY: 'Ferry routes list', AUTO: 'Fare tile on results', TAXI: 'Fare tiles on results' };
   const savePrefs = () => { const ok = lsSet('tc.prefs', S.prefs); applyPrefs(); PF.push(); return ok; };
   routes.me = () => {
@@ -1551,27 +1571,34 @@
   const cityList = d => !d ? [] : Array.isArray(d.cities) ? d.cities.filter(c => c && c.city) : d.city ? [{ city: d.city, state: d.state || '' }] : [];
   S.myCities = (() => { const a = ls('tc.mycities', null); if (Array.isArray(a)) return a; const old = ls('tc.myvote', null); return old && old.city ? [{ city: old.city, state: old.state || '' }] : []; })();
   const isMine = n => S.myCities.some(c => c.city.toLowerCase() === String(n).toLowerCase());
+  // v1.7: cities Transcity already covers are not requested. Anyone who had requested one is told once that it is live,
+  // and the request is taken back for them (it stays in the totals the owner sees in admin only until they next open the app).
+  const LIVE = CITY_LIST.map(c => c.name.toLowerCase()); const isLive = n => LIVE.includes(String(n || '').trim().toLowerCase());
+  (() => { const hit = S.myCities.filter(c => isLive(c.city)); if (!hit.length) return; S.myCities = S.myCities.filter(c => !isLive(c.city)); lsSet('tc.mycities', S.myCities);
+    TCBackend.adapter.voteCity({ cities: S.myCities, city: S.myCities[0] ? S.myCities[0].city : '', state: S.myCities[0] ? S.myCities[0].state : '', at: new Date().toISOString() }).catch(() => { });
+    S._liveNews = hit.map(c => c.city); setTimeout(() => toast(`${S._liveNews.join(', ')} ${S._liveNews.length === 1 ? 'is' : 'are'} live on Transcity`, 'You asked for it. Switch city from the button at the top of Plan.', 6000), 1500); })();
   const reqWord = n => `${n.toLocaleString('en-IN')} request${n === 1 ? '' : 's'}`;
   routes.cities = () => {
     const tally = S._tally || null; const q = (S._cq || '').trim().toLowerCase();
-    const TOP = ['Delhi', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Pune', 'Ahmedabad', 'Surat', 'Jaipur', 'Lucknow', 'Kanpur', 'Nagpur', 'Indore', 'Bhopal', 'Visakhapatnam', 'Patna', 'Vadodara', 'Kochi', 'Coimbatore', 'Chandigarh', 'Ludhiana', 'Agra', 'Nashik', 'Guwahati'];
-    const list = q ? (CITYDB.list || []).filter(c => c.n.toLowerCase().includes(q) || c.s.toLowerCase().includes(q)).sort((a, b) => (b.n.toLowerCase().startsWith(q) - a.n.toLowerCase().startsWith(q)) || a.n.localeCompare(b.n)).slice(0, 60) : TOP.map(n => (CITYDB.list || []).find(c => c.n === n)).filter(Boolean);
-    const all = tally ? tally.rows : []; const rank = {}; all.forEach((r, i) => { rank[r.city.toLowerCase()] = { i, r }; });
+    const TOP = ['Delhi', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Ahmedabad', 'Surat', 'Jaipur', 'Lucknow', 'Kanpur', 'Nagpur', 'Indore', 'Bhopal', 'Visakhapatnam', 'Patna', 'Vadodara', 'Kochi', 'Coimbatore', 'Chandigarh', 'Ludhiana', 'Agra', 'Nashik', 'Guwahati'];
+    const list = q ? (CITYDB.list || []).filter(c => !isLive(c.n) && (c.n.toLowerCase().includes(q) || c.s.toLowerCase().includes(q))).sort((a, b) => (b.n.toLowerCase().startsWith(q) - a.n.toLowerCase().startsWith(q)) || a.n.localeCompare(b.n)).slice(0, 60) : TOP.map(n => (CITYDB.list || []).find(c => c.n === n)).filter(Boolean);
+    const all = tally ? tally.rows.filter(r => !isLive(r.city)) : []; const rank = {}; all.forEach((r, i) => { rank[r.city.toLowerCase()] = { i, r }; });
     const showAll = !!S._cityAll; const rows = showAll ? all : all.slice(0, 10); const max = all.length ? all[0].n : 1;
     const behind = i => { if (i === 0) return all.length > 1 ? (all[0].n > all[1].n ? `Leading by ${reqWord(all[0].n - all[1].n)}` : `Joint first with ${all[1].city}`) : 'Leading'; const up = all[i - 1], d = up.n - all[i].n; return d ? `${reqWord(d)} behind ${up.city}` : `Level with ${up.city}`; };
     const poll = !tally ? `<div class="card poll"><div class="empty slim">Loading requests…</div></div>` : all.length ? `<div class="card poll" aria-label="Most requested cities">${rows.map((r, i) => `<div class="pbar${isMine(r.city) ? ' me' : ''}"><span class="pb-n">${i + 1}</span><span class="pb-main"><span class="pb-t"><b>${esc(r.city)}</b><small>${esc(r.state || '')}</small><span class="pb-v">${r.n.toLocaleString('en-IN')}<small>request${r.n === 1 ? '' : 's'}</small></span></span><span class="pb-track"><i style="width:${Math.max(4, Math.round(r.n / max * 100))}%"></i></span><span class="pb-gap">${esc(behind(i))}</span></span></div>`).join('')}
         ${all.length > 10 ? `<button class="linkish pb-more" id="city-all">${showAll ? 'Show top 10' : `Show all ${all.length} cities`}</button>` : ''}
         <div class="pb-foot">${reqWord(tally.total)} for ${all.length} ${all.length === 1 ? 'city' : 'cities'} from ${tally.people.toLocaleString('en-IN')} ${tally.people === 1 ? 'person' : 'people'}${tally.local ? ' · your requests are saved on this device' : ''}</div></div>` : `<div class="card poll"><div class="empty slim"><b>Be the first to request a city</b>Pick your cities below.</div></div>`;
     const cnt = n => { const x = rank[n.toLowerCase()]; return x ? `#${x.i + 1} · ${reqWord(x.r.n)}` : 'No requests yet'; };
+    const liveTx = `<div class="banner info" role="status">${K.icon('map-pin', 18)}<div><b>Transcity is live in ${esc(CITY_LIST.map(c => c.name).join(' and '))}</b>${S._liveNews ? `You asked for ${esc(S._liveNews.join(', '))}. It is live now. <a href="#/city">Switch city</a>` : 'Switch city from the button at the top of Plan.'}</div></div>`;
     const mineTx = S.myCities.length ? `<div class="banner info mypick" role="status">${K.icon('check', 18)}<div><b>You requested ${esc(S.myCities.map(c => c.city).join(', '))}</b>Tap a city again to take your request back. You can request as many cities as you like.</div></div>` : '';
     view.innerHTML = header('Request a city', '#/') + `<div class="sheet flat cities">
         <div class="card cityhero"><span class="ch-ic">${K.icon('map-pin', 26)}</span><div><b>${esc(TCBackend.text('cityBand'))}</b><small>Tell us where Transcity should go next. Request every city you travel in. The most requested cities come first.</small></div></div>
-        ${mineTx}
+        ${liveTx}${mineTx}
         <h2 class="sec">Most requested</h2>${poll}
         ${adHtml('city_page')}
         <h2 class="sec">Pick your cities</h2>
         <div class="citysearch"><span class="sic">${I.SEARCH}</span><input id="city-q" type="search" placeholder="Search ${CITYDB.list ? CITYDB.list.length : ''} cities in India" value="${esc(S._cq || '')}" aria-label="Search cities" autocomplete="off"></div>
-        <div class="card citylist" id="city-list">${CITYDB.list ? (list.length ? list.map(c => { const on = isMine(c.n); return `<button class="row cityrow${on ? ' on' : ''}" data-vote="${esc(c.n)}|${esc(c.s)}" aria-pressed="${on}"><span class="tx"><b>${esc(c.n)}</b><small>${esc(c.s)} · ${esc(cnt(c.n))}</small></span><span class="vbtn">${on ? K.icon('check', 16) + 'Requested' : 'Request'}</span></button>`; }).join('') : `<div class="empty slim">No city called "${esc(S._cq)}". <button class="linkish" data-vote="${esc(S._cq)}|">Request "${esc(S._cq)}"</button></div>`) : '<div class="empty slim">Loading cities…</div>'}</div>
+        <div class="card citylist" id="city-list">${CITYDB.list ? (list.length ? list.map(c => { const on = isMine(c.n); return `<button class="row cityrow${on ? ' on' : ''}" data-vote="${esc(c.n)}|${esc(c.s)}" aria-pressed="${on}"><span class="tx"><b>${esc(c.n)}</b><small>${esc(c.s)} · ${esc(cnt(c.n))}</small></span><span class="vbtn">${on ? K.icon('check', 16) + 'Requested' : 'Request'}</span></button>`; }).join('') : (isLive(S._cq) ? `<div class="empty slim">${esc(title(S._cq))} is already on Transcity. <a href="#/city">Switch city</a></div>` : `<div class="empty slim">No city called "${esc(S._cq)}". <button class="linkish" data-vote="${esc(S._cq)}|">Request "${esc(S._cq)}"</button></div>`)) : '<div class="empty slim">Loading cities…</div>'}</div>
         ${!q && CITYDB.list ? `<div class="note">Showing the largest cities. Search all ${CITYDB.list.length} to find yours.</div>` : ''}
       </div>`;
     const qi = $('#city-q'); qi.oninput = () => { S._cq = qi.value; const pos = qi.selectionStart; render(); const n = $('#city-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } } };
@@ -1615,7 +1642,7 @@
     if (!('geolocation' in navigator)) { toast('Location is not available on this device', 'Search an address or a nearby station instead'); return; }
     toast('Finding your location…', 'Your phone may ask for permission');
     navigator.geolocation.getCurrentPosition(p => { const pt = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'My location', gps: true, acc: Math.round(p.coords.accuracy || 0) };
-      if (!inMumbai(pt)) { toast('You seem to be outside Mumbai', 'Transcity plans within Mumbai; search a station or address instead'); return; } done(pt); },
+      if (!inMumbai(pt)) { toast(`You seem to be outside ${CITY.name}`, `Transcity plans within ${CITY.name}; search a station or address instead`); return; } done(pt); },
       e => toast(e && e.code === 1 ? 'Location permission was not given' : framed ? 'Location is blocked in this preview' : 'Could not get your location', 'Search an address or a nearby station instead'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   }
   async function geoSearch(q, el, done) {
