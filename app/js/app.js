@@ -203,6 +203,7 @@
     // v1.0: a re-render of the same screen (a toggle, a switch, Load more) keeps the scroll position; a new screen starts at the top
     const same = render._h === h; const keep = same ? [...view.querySelectorAll('.sheet, .adm-main, .scrollkeep')].map(e => e.scrollTop) : null; const ky = same ? view.scrollTop : 0; const wy = same ? scrollY : 0;
     if (OV.inline) { OV.inline = null; OV.list = null; }
+    view.classList.remove('searching');
     const maint = TCBackend.flag('maintenance') && !TCBackend.isOwner;
     const fn = maint ? routes.maintenance : routes[parts[0] || 'home'] || routes.home; view.innerHTML = ''; fn(parts.slice(1)); render._h = h; document.documentElement.classList.toggle('r-admin', parts[0] === 'admin');
     if (same) { [...view.querySelectorAll('.sheet, .adm-main, .scrollkeep')].forEach((e, i) => { if (keep[i] != null) e.scrollTop = keep[i]; }); view.scrollTop = ky; if (wy) scrollTo(0, wy); }
@@ -227,13 +228,13 @@
     if (!given) { inp.className = 'se-in'; inp.type = 'search'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.placeholder = 'Station, stop or place'; inp.setAttribute('aria-label', (which === 'start' ? 'Start' : 'End') + ': search station, stop or place'); }
     inp.setAttribute('aria-controls', 'se-drop'); inp.setAttribute('aria-expanded', 'true');
     btn.classList.add('editing'); if (valEl) valEl.hidden = true; if (!given) btn.appendChild(inp); (after || btn).insertAdjacentElement('afterend', drop);
-    const sheet = btn.closest('.sheet');
+    const sheet = btn.closest('.sheet'); const view = btn.closest('.view'); if (view) view.classList.add('searching');   // phones: fold the map away while typing so the list has room
     const outside = ev => { if (!btn.contains(ev.target) && !drop.contains(ev.target)) closeSearch(); };
     const key = ev => { if (ev.key === 'Escape') { closeSearch(); } else if (ev.key === 'Enter') { const f = drop.querySelector('[data-pick], [data-recent]'); if (f) { ev.preventDefault(); f.click(); } } else if (ev.key === 'ArrowDown') { const f = drop.querySelector('button, a'); if (f) { ev.preventDefault(); f.focus(); } } };
     if (!given) btn.onclick = ev => { ev.stopPropagation(); };   // taps inside the open box keep it open
     OV.which = which; OV.cb = cb; OV.list = drop;
     const onIn = () => renderSuggest(inp.value);
-    OV.inline = { inp: given || null, close: () => { document.removeEventListener('pointerdown', outside, true); drop.remove(); btn.classList.remove('editing'); inp.removeEventListener('input', onIn); inp.removeEventListener('keydown', key); inp.setAttribute('aria-expanded', 'false');
+    OV.inline = { inp: given || null, close: () => { document.removeEventListener('pointerdown', outside, true); if (view && view.classList.contains('searching')) { view.classList.remove('searching'); setTimeout(() => window.dispatchEvent(new Event('resize')), 0); } drop.remove(); btn.classList.remove('editing'); inp.removeEventListener('input', onIn); inp.removeEventListener('keydown', key); inp.setAttribute('aria-expanded', 'false');
       if (given) { inp.value = was; } else { inp.remove(); if (valEl) valEl.hidden = false; btn.onclick = () => openInline(btn, which, cb, after); } } };
     inp.addEventListener('input', onIn); inp.addEventListener('keydown', key);
     drop.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeSearch(); return; } const items = [...drop.querySelectorAll('button, a')]; const i = items.indexOf(document.activeElement); if (ev.key === 'ArrowDown' && i < items.length - 1) { ev.preventDefault(); items[i + 1].focus(); } if (ev.key === 'ArrowUp') { ev.preventDefault(); (i > 0 ? items[i - 1] : inp).focus(); } });
@@ -692,8 +693,9 @@
     const recHtml = recs ? `<h2 class="sec rec">${K.icon('star', 18)}Transcity recommends <small>for ${hhmm(tNow() % 1440)} ${dayName(dow())}</small></h2><div class="recs" id="list-rec">${recs.map(recCard).join('')}</div>` : '';
     const tipsHtml = tipList.length ? `<div class="ctxlist" id="tips">${tipList.map(([ic, tx, k]) => `<div class="cx ${k}">${K.icon(ic, 16)}<span>${esc(tx)}</span></div>`).join('')}</div>` : '';
     const askHtml = `<div class="ask card" id="ask" hidden><div class="row"><span class="tx"><b>Ask Transcity</b><small>Tell it what matters: heavy bags, need a seat, with kids, avoid crowds</small></span></div><div class="askrow"><input id="ask-q" placeholder="e.g. I have two suitcases" aria-label="Ask Transcity about these journeys"><button class="act" id="ask-go">${K.icon('star', 15)}Ask</button></div><div class="askout" id="ask-out" role="status"></div></div>`;
-    view.innerHTML = `${mapBlock('28%')}<div class="topbar"><a class="fab" href="#/" aria-label="Back">${I.BACK}</a><button class="pill" id="time-btn">${I.CLOCK}${esc(timeLabel())}</button></div>
-      <div class="sheet board">
+    // v1.4.1: no map on the journeys screen (owner, 19 Dec): the back button and the time sit in a plain bar
+    view.innerHTML = `<div class="rbar"><a class="fab" href="#/" aria-label="Back">${I.BACK}</a><button class="pill" id="time-btn">${I.CLOCK}${esc(timeLabel())}</button></div>
+      <div class="sheet board rsheet">
         <div class="grab"></div>
         <div class="odbar"><div class="od compact"><div class="fields"><button class="field" id="f-start"><span class="k">From</span><span class="pinic">${K.icon('map-pin', 20)}</span><span class="v">${locBadge(S.start, 'xs')}<span>${esc(title(S.start))}</span></span></button><button class="field" id="f-end"><span class="k">To</span><span class="pinic">${K.icon('map-pin', 20)}</span><span class="v">${locBadge(S.end, 'xs')}<span>${esc(title(S.end))}</span></span></button></div><button class="swap" id="b-swap" aria-label="Swap origin and destination">${I.SWAP}</button></div></div>
         ${TCBackend.flag('otherWays') ? quick : ''}
@@ -709,7 +711,7 @@
         ${est.length ? `<h2 class="sec">By bus <span class="tag est">Estimated times</span></h2><div class="card" id="list-bus">${est.map(p => card(p, res.indexOf(p))).join('')}</div>` : `<div class="card" id="list-bus" hidden></div>`}
         <div class="srcline">${SRCLINE}</div>
       </div>${ldFab([...(recs || []).map(r => r.p), ...sched, ...other].flatMap(p => p.legs))}`;
-    const m = $('#map'); m._opts = { marks: [{ name: S.start, html: 'Start', cls: 'pin', color: '#101010' }, { name: S.end, html: 'End', cls: 'pin end', color: '#FFC12B' }], focus: [S.start, S.end] }; mountMap(m, m._opts);
+
     $('#time-btn').onclick = openTime; $('#b-swap').onclick = () => { [S.start, S.end] = [S.end, S.start]; render(); };
     $('#add-stop').onclick = () => { S._viaDraft = null; go('#/multi'); };
     view.querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { S.end = b.dataset.alt; render(); });

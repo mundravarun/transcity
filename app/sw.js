@@ -1,6 +1,6 @@
 /* Transcity offline cache (browser service worker; no library). Stores the app shell and the static timetables after the
  * first load so planning works without signal. Network first for the page itself, cache first for everything else. */
-const CACHE = 'transcity-v1.4.0';
+const CACHE = 'transcity-v1.4.1';
 const SHELL = ['./', 'index.html', 'css/tokens.css', 'css/app.css', 'js/kit.js', 'js/map-config.js', 'js/map.js', 'js/backend.js', 'js/admin.js', 'css/v1.css', 'css/admin.css', 'data/cities-in.json', 'geo/mumbai-basemap.json', 'vendor/images/marker-icon.png', 'js/app.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'manifest.webmanifest', 'img/transcity-logo-lockup-192.png', 'img/transcity-logo-lockup-512.png'];
 const DATA = ['data/data.json', 'data/unified.json', 'data/platforms.json', 'engine/transcity-engine.js', 'engine/transcity-advisor.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all([...SHELL, ...DATA].map(u => c.add(u).catch(() => null))))); self.skipWaiting(); });

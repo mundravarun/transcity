@@ -885,3 +885,10 @@ h3.sub .cnt{font-family:var(--font-data);opacity:.7}
 .quick .ow-h b{font-size:15px}
 .quick .ow-t{grid-area:t;justify-self:end;font-family:var(--font-data);font-weight:600;font-size:15px;white-space:nowrap}
 .quick .ow-m{grid-area:m;justify-self:end;font-size:12px;color:var(--text-secondary);white-space:nowrap}
+
+/* v1.4.1: while a Start/End box is being typed into on a phone or tablet, the map folds away so the suggestions have room above the keyboard */
+@media (max-width:979px){.view.searching>.map{height:0!important;min-height:0!important}.view.searching>.topbar{display:none}.view.searching>.sheet{margin-top:0;border-radius:0}}
+.rbar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--surface-board);flex:0 0 auto}
+.sheet.rsheet{margin-top:0;border-radius:0;border-top:0}
+@media (min-width:980px){.view>.rbar{max-width:none}}
+.sheet.rsheet>.grab{display:none}
