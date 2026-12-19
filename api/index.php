@@ -8,7 +8,7 @@
  *   GET  /api/whoami                      {admin: bool}
  *   GET  /api/config                      public    PUT  /api/config           admin
  *   GET  /api/ads                         public    PUT|DELETE /api/ads/{id}   admin
- *   GET  /api/cityreq                     public, ids and cities only          GET|PUT /api/cityreq/{vid}   own   DELETE admin
+ *   GET  /api/cityreq                     public, ids and cities only (each person may request several cities)          GET|PUT /api/cityreq/{vid}   own   DELETE admin
  *   GET  /api/analytics                   admin     GET|PUT /api/analytics/{vid}   own   DELETE admin
  *   GET  /api/profiles                    admin     GET|PUT|DELETE /api/profiles/{vid}   own   DELETE {id} admin
  *
@@ -24,6 +24,20 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
+
+// v1.4.3: a person may request several cities. Older documents hold one {city, state}; both read as a list.
+function city_list(array $d): array {
+    $src = isset($d['cities']) && is_array($d['cities']) ? $d['cities'] : ((isset($d['city']) && $d['city'] !== '') ? [['city' => $d['city'], 'state' => $d['state'] ?? '']] : []);
+    $out = []; $seen = [];
+    foreach ($src as $c) {
+        if (!is_array($c)) continue;
+        $city = trim(mb_substr((string)($c['city'] ?? ''), 0, 60)); if ($city === '') continue;
+        $k = mb_strtolower($city); if (isset($seen[$k])) continue; $seen[$k] = 1;
+        $out[] = ['city' => $city, 'state' => trim(mb_substr((string)($c['state'] ?? ''), 0, 60))];
+        if (count($out) >= 25) break;
+    }
+    return $out;
+}
 
 function out(int $code, $body = null): void {
     http_response_code($code);
@@ -120,9 +134,9 @@ try {
             break;
 
         case 'cityreq':
-            if ($id === null && $method === 'GET') out(200, array_map(fn($d) => ['_id' => $d['_id'], 'city' => (string)($d['city'] ?? ''), 'state' => (string)($d['state'] ?? ''), 'at' => $d['at'] ?? null], list_docs('cityreq')));
+            if ($id === null && $method === 'GET') out(200, array_map(fn($d) => ['_id' => $d['_id'], 'cities' => city_list($d), 'city' => (string)($d['city'] ?? ''), 'state' => (string)($d['state'] ?? ''), 'at' => $d['at'] ?? null], list_docs('cityreq')));
             if ($id !== null && $method === 'GET') { $d = get_doc('cityreq', $id); $d ? out(200, $d) : out(404, ['error' => 'not_found']); }
-            if ($id !== null && $method === 'PUT') { if (!$vidOk($id)) out(400, ['error' => 'bad_id']); $b = body(); put_doc('cityreq', $id, ['city' => mb_substr((string)($b['city'] ?? ''), 0, 60), 'state' => mb_substr((string)($b['state'] ?? ''), 0, 60), 'at' => gmdate('c')]); out(200, ['ok' => true]); }
+            if ($id !== null && $method === 'PUT') { if (!$vidOk($id)) out(400, ['error' => 'bad_id']); $b = body(); $L = city_list($b); if (!$L) { del_doc('cityreq', $id); out(200, ['ok' => true, 'cities' => []]); } put_doc('cityreq', $id, ['cities' => $L, 'city' => $L[0]['city'], 'state' => $L[0]['state'], 'at' => gmdate('c')]); out(200, ['ok' => true]); }
             if ($id !== null && $method === 'DELETE') { if (!$admin) out(403, ['error' => 'admin_only']); del_doc('cityreq', $id); out(204); }
             break;
 

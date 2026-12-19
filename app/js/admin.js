@@ -152,7 +152,7 @@
       if (!alive) return;
       if (r[0].status === 'fulfilled') S.cfg = B.merge(B.DEFAULT_CONFIG, r[0].value || B.config); else { S.err.cfg = errMsg(r[0].reason); S.cfg = S.cfg || B.merge(B.DEFAULT_CONFIG, B.config); }
       if (r[1].status === 'fulfilled') S.ads = (Array.isArray(r[1].value) ? r[1].value : []).filter(isObj); else S.err.ads = errMsg(r[1].reason);
-      if (r[2].status === 'fulfilled') S.city = (Array.isArray(r[2].value) ? r[2].value : []).filter(isObj); else S.err.city = errMsg(r[2].reason);
+      if (r[2].status === 'fulfilled') S.city = (Array.isArray(r[2].value) ? r[2].value : []).filter(isObj).flatMap(d => Array.isArray(d.cities) && d.cities.length ? d.cities.filter(isObj).map(c => Object.assign({}, d, { city: c.city, state: c.state || '' })) : [d]);   // v1.4.3: one row per city a person requested else S.err.city = errMsg(r[2].reason);
       if (r[3].status === 'fulfilled') S.an = (Array.isArray(r[3].value) ? r[3].value : []).filter(isObj); else S.err.an = errMsg(r[3].reason);
       if (r[4].status === 'fulfilled') S.people = (Array.isArray(r[4].value) ? r[4].value : []).filter(isObj); else S.err.people = errMsg(r[4].reason);
       if (!S.draft || !dirty()) S.draft = clone(S.cfg);
@@ -317,11 +317,11 @@
       L.slice(0, 500).map(p => `<tr><td><b>${esc(p.name || '–')}</b></td><td class="adm-num">${esc(p.mobile || '–')}</td><td>${esc(p.city || '–')}</td><td class="adm-num">${when(p.joined)}</td><td class="adm-num">${when(p.last)}</td><td class="adm-r adm-num">${fmt(p.sessions)}</td><td class="adm-r adm-num">${fmt(p.plans)}</td><td class="adm-r adm-num">${fmt(p.mins)}</td><td>${p.route ? esc(p.route) : '–'}</td></tr>`));
     function vCities() {
       const L = cityGroups(), total = L.reduce((s, g) => s + g.n, 0), max = L.length ? L[0].n : 0;
-      return head('City requests', `${fmt(total)} votes for ${fmt(L.length)} cities. Each person has one vote.`) + (S.err.city ? errBox(S.err.city, 'city requests') : '') + (!L.length ? empty('No city requests yet', 'Votes appear once people use the request-a-city page.') :
+      return head('City requests', `${fmt(total)} requests for ${fmt(L.length)} cities. A person may request several cities; each counts once per person.`) + (S.err.city ? errBox(S.err.city, 'city requests') : '') + (!L.length ? empty('No city requests yet', 'Votes appear once people use the request-a-city page.') :
         card('', `<ol class="adm-cities">${L.map((g, i) => { const st = top(g.states, 1)[0];
           return `<li><details><summary><span class="adm-rk adm-num">${i + 1}</span><span class="adm-cn"><b>${esc(g.name)}</b><small class="adm-muted">${st ? esc(st[0]) : 'State not given'} · latest ${when(g.latest)}</small></span>
           <span class="adm-cbar"><span class="adm-bcw"><span class="adm-bcb" style="width:${Math.max(2, g.n / max * 100).toFixed(1)}%"></span><span class="adm-num">${fmt(g.n)} · ${fpct(g.n, total)}</span></span></span>${ic('chevron-down', 16)}</summary>
-          <ul class="adm-votes">${g.votes.map(v => { const id = esc(docId(v)); return `<li><span>${esc(v.state || '–')}</span><span class="adm-num adm-muted">${when(v.at)}</span>${S.ask === 'vote:' + docId(v) ? `<button type="button" class="adm-btn adm-btn-s adm-btn-danger" data-act="vote-del-yes" data-id="${id}">Delete vote</button><button type="button" class="adm-btn adm-btn-s" data-act="ask-no">Keep</button>` : `<button type="button" class="adm-icb" data-act="vote-del" data-id="${id}" aria-label="Delete this vote for ${esc(g.name)}">${ic('x')}</button>`}</li>`; }).join('')}</ul></details></li>`; }).join('')}</ol>`));
+          <ul class="adm-votes">${g.votes.map(v => { const id = esc(docId(v)); return `<li><span>${esc(v.state || '–')}</span><span class="adm-num adm-muted">${when(v.at)}</span>${S.ask === 'vote:' + docId(v) ? `<button type="button" class="adm-btn adm-btn-s adm-btn-danger" data-act="vote-del-yes" data-id="${id}">Delete this person's requests</button><button type="button" class="adm-btn adm-btn-s" data-act="ask-no">Keep</button>` : `<button type="button" class="adm-icb" data-act="vote-del" data-id="${id}" aria-label="Delete this person's city requests, including ${esc(g.name)}">${ic('x')}</button>`}</li>`; }).join('')}</ul></details></li>`; }).join('')}</ol>`));
     }
     function vSwitches() {
       const D = S.draft, F = B.DEFAULT_CONFIG.flags;
@@ -344,7 +344,7 @@
       return head('Data', 'Back up, move or reset the backend data.') + card('Export', `<ul class="adm-exp">${exp.map(([k, l, h]) => `<li><div><b>${l}</b><small class="adm-muted">${h}</small></div><button type="button" class="adm-btn adm-btn-s" data-act="export" data-v="${k}">Download</button></li>`).join('')}</ul>`) +
         card('Import', `<div class="adm-imp-wrap">${imp}</div>`) +
         card('Danger zone', `<div class="adm-danger"><div><b>Reset analytics</b><small class="adm-muted">Deletes all ${fmt(S.an.length)} analytics documents. Type RESET to confirm.</small><div class="adm-inline"><input class="adm-in" data-act="reset-type" aria-label="Type RESET to confirm" placeholder="RESET" autocomplete="off"><button type="button" class="adm-btn adm-btn-danger" data-act="reset-an" disabled>${S.busy === 'an' ? 'Deleting…' : 'Reset analytics'}</button></div></div>
-          <div><b>Reset city poll</b><small class="adm-muted">Deletes all ${fmt(S.city.length)} city votes.</small><div class="adm-inline">${S.ask === 'city-reset' ? `<button type="button" class="adm-btn adm-btn-danger" data-act="reset-city">${S.busy === 'city' ? 'Deleting…' : 'Yes, delete ' + fmt(S.city.length) + ' votes'}</button><button type="button" class="adm-btn" data-act="ask-no">Cancel</button>` : `<button type="button" class="adm-btn adm-btn-danger" data-act="ask" data-v="city-reset" ${S.city.length ? '' : 'disabled'}>Reset city poll</button>`}</div></div></div>`, 'adm-card-danger');
+          <div><b>Reset city poll</b><small class="adm-muted">Deletes all ${fmt(S.city.length)} city requests.</small><div class="adm-inline">${S.ask === 'city-reset' ? `<button type="button" class="adm-btn adm-btn-danger" data-act="reset-city">${S.busy === 'city' ? 'Deleting…' : 'Yes, delete ' + fmt(S.city.length) + ' votes'}</button><button type="button" class="adm-btn" data-act="ask-no">Cancel</button>` : `<button type="button" class="adm-btn adm-btn-danger" data-act="ask" data-v="city-reset" ${S.city.length ? '' : 'disabled'}>Reset city poll</button>`}</div></div></div>`, 'adm-card-danger');
     }
 
     // ------------------------------------------------ draw
@@ -357,7 +357,7 @@
         const G = agg(); const V = { overview: vOverview, stations: vStations, routes: vRoutes, engage: vEngage, people: vPeople, ads: vAds, cities: vCities, switches: vSwitches, data: vData }[S.tab];
         content.innerHTML = (S.loading ? '<div class="adm-loadbar" aria-hidden="true"></div>' : '') + V(G);
       }
-      $('.adm-ft').innerHTML = `<span>Backend: <b class="adm-num">${esc((B.adapter && B.adapter.kind) || 'unknown')}</b></span><span>${fmt(S.an.length)} users · ${fmt(S.ads.length)} ads · ${fmt(S.city.length)} votes</span>`;
+      $('.adm-ft').innerHTML = `<span>Backend: <b class="adm-num">${esc((B.adapter && B.adapter.kind) || 'unknown')}</b></span><span>${fmt(S.an.length)} users · ${fmt(S.ads.length)} ads · ${fmt(S.city.length)} city requests</span>`;
     }
     const dirty = () => !!(S.draft && S.cfg) && JSON.stringify(sanitizeCfg(S.draft, B.DEFAULT_CONFIG)) !== JSON.stringify(sanitizeCfg(S.cfg, B.DEFAULT_CONFIG));
     function syncSaveBar() { const b = $('.adm-savebar'); if (b) b.hidden = !dirty(); const t = $('#adm-tab-switches'); if (t) { const d = t.querySelector('.adm-dot'); if (dirty() && !d) t.insertAdjacentHTML('beforeend', '<i class="adm-dot" aria-label="unsaved"></i>'); if (!dirty() && d) d.remove(); } }

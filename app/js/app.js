@@ -1543,38 +1543,51 @@
   // ---------- v1.0 REQUEST A CITY: every city in India, one request per person, results shown as a live poll
   const CITYDB = { list: null, p: null };
   const loadCities = () => CITYDB.p || (CITYDB.p = fetch('data/cities-in.json').then(r => r.ok ? r.json() : []).catch(() => []).then(l => (CITYDB.list = l)));
-  S.myCity = ls('tc.myvote', null);
+  // v1.4.3: a person may request several cities (owner, 19 Dec). Each city counts once per person; the poll shows every
+  // city's count and how many requests it is behind the city above it.
+  const cityList = d => !d ? [] : Array.isArray(d.cities) ? d.cities.filter(c => c && c.city) : d.city ? [{ city: d.city, state: d.state || '' }] : [];
+  S.myCities = (() => { const a = ls('tc.mycities', null); if (Array.isArray(a)) return a; const old = ls('tc.myvote', null); return old && old.city ? [{ city: old.city, state: old.state || '' }] : []; })();
+  const isMine = n => S.myCities.some(c => c.city.toLowerCase() === String(n).toLowerCase());
+  const reqWord = n => `${n.toLocaleString('en-IN')} request${n === 1 ? '' : 's'}`;
   routes.cities = () => {
-    const tally = S._tally || null;
-    const mine = S.myCity; const q = (S._cq || '').trim().toLowerCase();
+    const tally = S._tally || null; const q = (S._cq || '').trim().toLowerCase();
     const TOP = ['Delhi', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Pune', 'Ahmedabad', 'Surat', 'Jaipur', 'Lucknow', 'Kanpur', 'Nagpur', 'Indore', 'Bhopal', 'Visakhapatnam', 'Patna', 'Vadodara', 'Kochi', 'Coimbatore', 'Chandigarh', 'Ludhiana', 'Agra', 'Nashik', 'Guwahati'];
     const list = q ? (CITYDB.list || []).filter(c => c.n.toLowerCase().includes(q) || c.s.toLowerCase().includes(q)).sort((a, b) => (b.n.toLowerCase().startsWith(q) - a.n.toLowerCase().startsWith(q)) || a.n.localeCompare(b.n)).slice(0, 60) : TOP.map(n => (CITYDB.list || []).find(c => c.n === n)).filter(Boolean);
-    const rows = tally ? tally.rows.slice(0, 10) : []; const tot = tally ? tally.total : 0; const max = rows.length ? rows[0].n : 1;
-    const poll = !tally ? `<div class="card poll"><div class="empty slim">Loading requests…</div></div>` : rows.length ? `<div class="card poll" aria-label="Most requested cities">${rows.map((r, i) => `<div class="pbar${mine && mine.city === r.city ? ' me' : ''}"><span class="pb-n">${i + 1}</span><span class="pb-main"><span class="pb-t"><b>${esc(r.city)}</b><small>${esc(r.state || '')}</small><span class="pb-v">${Math.round(r.n / tot * 100)}%<small>${r.n} request${r.n === 1 ? '' : 's'}</small></span></span><span class="pb-track"><i style="width:${Math.max(4, Math.round(r.n / max * 100))}%"></i></span></span></div>`).join('')}<div class="pb-foot">${tot} request${tot === 1 ? '' : 's'} so far${tally.local ? ' · your request is saved on this device' : ''}</div></div>` : `<div class="card poll"><div class="empty slim"><b>Be the first to request a city</b>Pick your city below.</div></div>`;
+    const all = tally ? tally.rows : []; const rank = {}; all.forEach((r, i) => { rank[r.city.toLowerCase()] = { i, r }; });
+    const showAll = !!S._cityAll; const rows = showAll ? all : all.slice(0, 10); const max = all.length ? all[0].n : 1;
+    const behind = i => { if (i === 0) return all.length > 1 ? (all[0].n > all[1].n ? `Leading by ${reqWord(all[0].n - all[1].n)}` : `Joint first with ${all[1].city}`) : 'Leading'; const up = all[i - 1], d = up.n - all[i].n; return d ? `${reqWord(d)} behind ${up.city}` : `Level with ${up.city}`; };
+    const poll = !tally ? `<div class="card poll"><div class="empty slim">Loading requests…</div></div>` : all.length ? `<div class="card poll" aria-label="Most requested cities">${rows.map((r, i) => `<div class="pbar${isMine(r.city) ? ' me' : ''}"><span class="pb-n">${i + 1}</span><span class="pb-main"><span class="pb-t"><b>${esc(r.city)}</b><small>${esc(r.state || '')}</small><span class="pb-v">${r.n.toLocaleString('en-IN')}<small>request${r.n === 1 ? '' : 's'}</small></span></span><span class="pb-track"><i style="width:${Math.max(4, Math.round(r.n / max * 100))}%"></i></span><span class="pb-gap">${esc(behind(i))}</span></span></div>`).join('')}
+        ${all.length > 10 ? `<button class="linkish pb-more" id="city-all">${showAll ? 'Show top 10' : `Show all ${all.length} cities`}</button>` : ''}
+        <div class="pb-foot">${reqWord(tally.total)} for ${all.length} ${all.length === 1 ? 'city' : 'cities'} from ${tally.people.toLocaleString('en-IN')} ${tally.people === 1 ? 'person' : 'people'}${tally.local ? ' · your requests are saved on this device' : ''}</div></div>` : `<div class="card poll"><div class="empty slim"><b>Be the first to request a city</b>Pick your cities below.</div></div>`;
+    const cnt = n => { const x = rank[n.toLowerCase()]; return x ? `#${x.i + 1} · ${reqWord(x.r.n)}` : 'No requests yet'; };
+    const mineTx = S.myCities.length ? `<div class="banner info mypick" role="status">${K.icon('check', 18)}<div><b>You requested ${esc(S.myCities.map(c => c.city).join(', '))}</b>Tap a city again to take your request back. You can request as many cities as you like.</div></div>` : '';
     view.innerHTML = header('Request a city', '#/') + `<div class="sheet flat cities">
-        <div class="card cityhero"><span class="ch-ic">${K.icon('map-pin', 26)}</span><div><b>${esc(TCBackend.text('cityBand'))}</b><small>Tell us where Transcity should go next. The most requested cities come first.</small></div></div>
-        ${mine ? `<div class="banner info mypick" role="status">${K.icon('check', 18)}<div><b>You requested ${esc(mine.city)}</b>Change it any time by picking another city.</div></div>` : ''}
+        <div class="card cityhero"><span class="ch-ic">${K.icon('map-pin', 26)}</span><div><b>${esc(TCBackend.text('cityBand'))}</b><small>Tell us where Transcity should go next. Request every city you travel in. The most requested cities come first.</small></div></div>
+        ${mineTx}
         <h2 class="sec">Most requested</h2>${poll}
         ${adHtml('city_page')}
-        <h2 class="sec">Pick your city</h2>
+        <h2 class="sec">Pick your cities</h2>
         <div class="citysearch"><span class="sic">${I.SEARCH}</span><input id="city-q" type="search" placeholder="Search ${CITYDB.list ? CITYDB.list.length : ''} cities in India" value="${esc(S._cq || '')}" aria-label="Search cities" autocomplete="off"></div>
-        <div class="card citylist" id="city-list">${CITYDB.list ? (list.length ? list.map(c => `<button class="row cityrow${mine && mine.city === c.n ? ' on' : ''}" data-vote="${esc(c.n)}|${esc(c.s)}"><span class="tx"><b>${esc(c.n)}</b><small>${esc(c.s)}</small></span><span class="vbtn">${mine && mine.city === c.n ? K.icon('check', 16) + 'Requested' : 'Request'}</span></button>`).join('') : `<div class="empty slim">No city called "${esc(S._cq)}". <button class="linkish" data-vote="${esc(S._cq)}|">Request "${esc(S._cq)}"</button></div>`) : '<div class="empty slim">Loading cities…</div>'}</div>
+        <div class="card citylist" id="city-list">${CITYDB.list ? (list.length ? list.map(c => { const on = isMine(c.n); return `<button class="row cityrow${on ? ' on' : ''}" data-vote="${esc(c.n)}|${esc(c.s)}" aria-pressed="${on}"><span class="tx"><b>${esc(c.n)}</b><small>${esc(c.s)} · ${esc(cnt(c.n))}</small></span><span class="vbtn">${on ? K.icon('check', 16) + 'Requested' : 'Request'}</span></button>`; }).join('') : `<div class="empty slim">No city called "${esc(S._cq)}". <button class="linkish" data-vote="${esc(S._cq)}|">Request "${esc(S._cq)}"</button></div>`) : '<div class="empty slim">Loading cities…</div>'}</div>
         ${!q && CITYDB.list ? `<div class="note">Showing the largest cities. Search all ${CITYDB.list.length} to find yours.</div>` : ''}
       </div>`;
     const qi = $('#city-q'); qi.oninput = () => { S._cq = qi.value; const pos = qi.selectionStart; render(); const n = $('#city-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } } };
-    view.querySelectorAll('[data-vote]').forEach(b => b.onclick = async () => { const [city, state] = b.dataset.vote.split('|'); if (!city) return; const v = { city: city.slice(0, 60), state: (state || '').slice(0, 60), at: new Date().toISOString() };
-      S.myCity = v; lsSet('tc.myvote', v); TCBackend.track('city', { city: v.city }); let saved = false;
-      try { await TCBackend.adapter.voteCity(v); saved = true; } catch (e) { }
-      toast(`Thanks! ${v.city} requested`, saved ? 'Your request is counted in the poll' : 'Saved on this device'); S._tally = null; refreshTally(); render(); });
+    const more = $('#city-all'); if (more) more.onclick = () => { S._cityAll = !S._cityAll; render(); };
+    view.querySelectorAll('[data-vote]').forEach(b => b.onclick = async () => { const [city0, state] = b.dataset.vote.split('|'); const city = (city0 || '').trim().slice(0, 60); if (!city) return;
+      const was = isMine(city); S.myCities = was ? S.myCities.filter(c => c.city.toLowerCase() !== city.toLowerCase()) : S.myCities.concat([{ city, state: (state || '').slice(0, 60) }]).slice(-25);
+      lsSet('tc.mycities', S.myCities); try { localStorage.removeItem('tc.myvote'); } catch (e) { } if (!was) TCBackend.track('city', { city });
+      let saved = false; try { await TCBackend.adapter.voteCity({ cities: S.myCities, city: S.myCities[0] ? S.myCities[0].city : '', state: S.myCities[0] ? S.myCities[0].state : '', at: new Date().toISOString() }); saved = true; } catch (e) { }
+      toast(was ? `Request for ${city} taken back` : `Thanks! ${city} requested`, saved ? 'The poll is updated' : 'Saved on this device'); S._tally = null; refreshTally(); render(); });
     if (!CITYDB.list) loadCities().then(() => { if ((location.hash || '').startsWith('#/cities')) render(); });
     if (!S._tally && !S._tallyBusy) refreshTally();
     wireAds();
   };
   async function refreshTally() { S._tallyBusy = true; let docs = []; try { docs = await TCBackend.adapter.listCityReq(); } catch (e) { docs = []; }
-    const by = {}; let local = false; let mineIn = false; const uid = TCBackend.adapter.uid && TCBackend.adapter.uid();
-    docs.forEach(d => { if (!d || !d.city) return; const k = d.city.trim().toLowerCase(); const r = by[k] = by[k] || { city: d.city.trim(), state: d.state || '', n: 0 }; r.n++; if (uid && (d._id === uid || d.k === uid)) mineIn = true; });
-    if (S.myCity && !mineIn) { const k = S.myCity.city.toLowerCase(); const r = by[k] = by[k] || { city: S.myCity.city, state: S.myCity.state, n: 0 }; r.n++; local = true; }
-    const rows = Object.values(by).sort((a, b) => b.n - a.n || a.city.localeCompare(b.city)); S._tally = { rows, total: rows.reduce((a, r) => a + r.n, 0), local }; S._tallyBusy = false;
+    const by = {}; let mineIn = false; let people = 0; const uid = TCBackend.adapter.uid && TCBackend.adapter.uid();
+    const add = c => { const k = c.city.trim().toLowerCase(); const r = by[k] = by[k] || { city: c.city.trim(), state: c.state || '', n: 0 }; r.n++; };
+    (docs || []).forEach(d => { if (uid && d && (d._id === uid || d.k === uid)) { mineIn = true; return; } const L = cityList(d); if (L.length) { people++; L.forEach(add); } });
+    if (S.myCities.length) { people++; S.myCities.forEach(add); }   // this person's own requests come from this device, so a change shows at once
+    const rows = Object.values(by).sort((a, b) => b.n - a.n || a.city.localeCompare(b.city)); S._tally = { rows, total: rows.reduce((a, r) => a + r.n, 0), people, local: S.myCities.length > 0 && !mineIn && TCBackend.adapter.kind !== 'http' }; S._tallyBusy = false;
     if ((location.hash || '').startsWith('#/cities')) render(); }
 
   // ---------- v1.0 ADMIN (owner only): the backend console, mounted full screen

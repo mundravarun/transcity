@@ -118,7 +118,7 @@
 .pb-track{display:block;height:10px;border-radius:5px;background:var(--ink-100);margin-top:6px;overflow:hidden}
 .pb-track i{display:block;height:100%;border-radius:5px;background:var(--blue-500);transition:width .5s var(--ease-out)}
 .pbar:first-child .pb-track i{background:var(--yellow-500)}
-.pbar.me .pb-t b::after{content:"Your pick";margin-left:8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;background:var(--ink-900);color:var(--white);padding:2px 6px;border-radius:6px;vertical-align:2px}
+.pbar.me .pb-t b::after{content:"Your request";margin-left:8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;background:var(--ink-900);color:var(--white);padding:2px 6px;border-radius:6px;vertical-align:2px}
 .pb-foot{font-size:12px;color:var(--text-secondary);padding-top:8px;border-top:1px solid var(--ink-100)}
 .citysearch{display:flex;align-items:center;gap:10px;background:var(--white);border:2px solid var(--ink-900);border-radius:var(--radius-control);padding:0 16px;height:52px}
 .citysearch input{flex:1;border:0;outline:0;font:inherit;font-size:16px;background:transparent;min-width:0}
@@ -260,3 +260,7 @@ a.cta{text-decoration:none}
 .cab-ch .fare{font-family:var(--font-data);font-weight:600;color:var(--ink-700)}
 .cab-ch .tc-ic{width:13px;height:13px}
 .cab-ch:active{transform:translateY(1px)}
+/* v1.4.3: several cities per person; each row says how far it is behind the city above */
+.pb-gap{display:block;font-size:12px;color:var(--text-secondary);margin-top:4px}
+.pbar:first-child .pb-gap{color:var(--ink-900);font-weight:600}
+.pb-more{display:block;margin:4px 0 8px;padding:8px 0;min-height:44px}
