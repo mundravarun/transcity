@@ -13,7 +13,7 @@
   const CITY = (() => { let c = 'mumbai'; try { const v = JSON.parse(localStorage.getItem('tc.city') || 'null'); if (CITY_LIST.some(x => x.id === v)) c = v; } catch (e) { } return CITY_LIST.find(x => x.id === c); })();
   window.TC_CITY = CITY.id;
   let E;
-  const DV = '?v=1.8.0';   // data version: a new release never reads yesterday's cached timetable
+  const DV = '?v=1.8.1';   // data version: a new release never reads yesterday's cached timetable
   try { E = await TranscityEngine.load(CITY.dir + 'data.json' + DV, CITY.dir + 'unified.json' + DV, null, CITY.dir + 'platforms.json' + DV, 'data/msrtc.json' + DV); }
   catch (e) { view.innerHTML = `<div class="sheet flat"><div class="banner warn">${TCKit.icon('triangle-alert', 20)}<div><b>Could not load the timetable data</b>${esc(e.message)}. Serve the project over HTTP (see README) and reload.</div></div></div>`; return; }
   const { NETS, ORDER, STATIONS, MODE, FT, BUSEST, title, hhmm, hm, netMode, isBus, svcType, srcLine, modeSrc } = E;
