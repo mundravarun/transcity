@@ -26,6 +26,7 @@
 
   function create(D, U, P) {
     const NETS = D.networks;
+    if (U.coords_extra) for (const [k, v] of Object.entries(U.coords_extra)) if (!D.coords[k]) D.coords[k] = v;   // v1.5: metro station positions from the December 2026 source station list (suburban positions unchanged)
     for (const n of ORDER) { Object.assign(NETS[n], SUB_META[n]); NETS[n].mode = 'RAIL'; }
     for (const [k, v] of Object.entries(U.networks)) NETS[k] = v;            // M1, NM1, MO, B
     for (const n of ORDER) NETS[n].services.forEach((sv, i) => { sv[7] = U.suburban_calendar[n][i]; });   // decision 6: decoded day codes (data.json unchanged)
