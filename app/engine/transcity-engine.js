@@ -42,6 +42,7 @@
     const SVC_AT = {}; for (const n of ALLNETS) { const m = SVC_AT[n] = {}; NETS[n].services.forEach((sv, si) => { for (const st of sv[6]) { (m[st[0]] = m[st[0]] || []).push(si); } }); }
     const SEG = { W: [r(0, 36)], C: [r(0, 39), [25, ...r(40, 50)]], H: [r(0, 17), [7, ...r(18, 34)]], T: [r(0, 16)], U: [[0, 1, 2], [1, ...r(3, 8)]] };
     for (const k of Object.keys(U.networks)) SEG[k] = [r(0, NETS[k].stations.length - 1)];
+    if (U.suburban_segments) Object.assign(SEG, U.suburban_segments);   // v1.6: route shapes that changed with the December 2026 data (Uran adds Targhar and Gavhan)
     // v0.17.1: stations are never merged by name alone, and no station name in the data is changed. A BEST stop whose name
     // matches a train, metro or monorail station, with no routable interchange record linking them, is indexed as its own
     // place under an internal key "<name>@B"; it is displayed with its name exactly as in the data (title() drops the key mark).
