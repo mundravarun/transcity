@@ -13,7 +13,7 @@
   const CITY = (() => { let c = 'mumbai'; try { const v = JSON.parse(localStorage.getItem('tc.city') || 'null'); if (CITY_LIST.some(x => x.id === v)) c = v; } catch (e) { } return CITY_LIST.find(x => x.id === c); })();
   window.TC_CITY = CITY.id;
   let E;
-  const DV = '?v=1.8.2';   // data version: a new release never reads yesterday's cached timetable
+  const DV = '?v=1.8.3';   // data version: a new release never reads yesterday's cached timetable
   try { E = await TranscityEngine.load(CITY.dir + 'data.json' + DV, CITY.dir + 'unified.json' + DV, null, CITY.dir + 'platforms.json' + DV, 'data/msrtc.json' + DV); }
   catch (e) { view.innerHTML = `<div class="sheet flat"><div class="banner warn">${TCKit.icon('triangle-alert', 20)}<div><b>Could not load the timetable data</b>${esc(e.message)}. Serve the project over HTTP (see README) and reload.</div></div></div>`; return; }
   const { NETS, ORDER, STATIONS, MODE, FT, BUSEST, title, hhmm, hm, netMode, isBus, svcType, srcLine, modeSrc } = E;
@@ -65,10 +65,12 @@
   const PR = ['RAIL', 'METRO', 'MONO', 'BUS', 'MSRTC'];
 
   // location type and lines, from the station index only (never guessed)
+  // MSRTC place line, Indian address style: "Mahad, Raigad, Maharashtra" (a taluka is named as such only where two places would read the same)
+  const msPlace = pl => pl.split(', ').map(x => / TALUKA$/.test(x) ? title(x.replace(/ TALUKA$/, '')) + ' taluka' : title(x)).join(', ');
   function locInfo(name) {
     const entries = STATIONS[name] || []; const modes = PR.filter(m => entries.some(e => netMode(e.net) === m));
     const main = modes[0] || 'RAIL'; const lines = entries.filter(e => netMode(e.net) === main && !e.alias).map(e => NETS[e.net].name);
-    let sub = main === 'MSRTC' ? (() => { const e = entries.find(x => x.net === 'MS'); const ar = e && E.U.msrtc_meta && E.U.msrtc_meta.stop_area[e.idx]; return `MSRTC stop${ar ? ' · ' + [ar[0], ar[1]].filter((v, k, a) => v && a.indexOf(v) === k).map(title).join(', ') : ''}`; })()
+    let sub = main === 'MSRTC' ? (() => { const e = entries.find(x => x.net === 'MS'); const pl = e && E.U.msrtc_meta && E.U.msrtc_meta.stop_place && E.U.msrtc_meta.stop_place[e.idx]; return `MSRTC stop${pl ? ' · ' + msPlace(pl) : ''}`; })()
       : main === 'BUS' ? (() => { const e = entries.find(x => x.net === 'B'); const si = e && E.SVC_AT.B[e.idx]; return `Bus stop · ${si && si.length ? [...new Set(si.map(i => NETS.B.services[i][5]))].slice(0, 2).join(', ') : 'BEST'}`; })()
       : `${KIND[main]} · ${[...new Set(lines)].join(', ')}`;
     const others = modes.slice(1).map(m => m === 'BUS' ? 'Bus' : m === 'METRO' ? 'Metro' : m === 'MONO' ? 'Monorail' : m === 'MSRTC' ? 'MSRTC' : 'Local train');

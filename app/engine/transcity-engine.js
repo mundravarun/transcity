@@ -212,7 +212,7 @@
     const [D, U, P, M] = await Promise.all([f(dataUrl).then(r => r.json()), f(unifiedUrl).then(r => r.json()), platformsUrl ? f(platformsUrl).then(r => r.ok ? r.json() : null).catch(() => null) : null,
       msrtcUrl ? f(msrtcUrl).then(r => r.ok ? r.json() : null).catch(() => null) : null]);
     // v1.8: the statewide MSRTC timetable is one shared file; each city's unified data carries its own links to it
-    if (M && M.network && U.modes.MSRTC && (U.modes.MSRTC.nets || []).includes('MS')) { U.networks.MS = M.network; U.msrtc_meta = { stop_area: M.stop_area, types: M.types }; }
+    if (M && M.network && U.modes.MSRTC && (U.modes.MSRTC.nets || []).includes('MS')) { U.networks.MS = M.network; U.msrtc_meta = { stop_area: M.stop_area, stop_place: M.stop_place, types: M.types }; }
     else if (U.modes.MSRTC) { U.modes.MSRTC.nets = []; U.modes.MSRTC.planning = false; U.interchanges = U.interchanges.filter(x => x.a[0] !== 'MS' && x.b[0] !== 'MS'); }
     return create(D, U, P);
   }
