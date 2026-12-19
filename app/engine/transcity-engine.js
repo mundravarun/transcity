@@ -17,7 +17,7 @@
   const SUB_META = { W: { color: '#1E88E5', name: 'Western' }, C: { color: '#E53935', name: 'Central' }, H: { color: '#43A047', name: 'Harbour' }, T: { color: '#8E24AA', name: 'Trans-Harbour' }, U: { color: '#00897B', name: 'Uran' }, L: { color: '#6D4C41', name: 'Pune - Lonavla' } };
   const r = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-  const title = s => String(s).replace(/@B$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/\bJn\b/, 'Jn').replace(/\bCsmt\b/, 'CSMT').replace(/\bCbd\b/, 'CBD').replace(/\bGtb\b/, 'GTB').replace(/\bVnp\b/, 'VNP').replace(/\bRbi\b/, 'RBI').replace(/\bD N\b/, 'D N').replace(/\bJb\b/, 'JB').replace(/\b(Pcmc|Pmc|Rto|Sndt|Bkc|Mmrda|Mtnl|Bsnl|Iit|Sbi|Pmpml|Msrtc|Cbs|Mhada|Midc|Nmmt|Ac|Emu|Ic|Dn|Weh|Jvlr|Jss|Ltt|Csia|Csmia|Mide|Ngo|Tmt|Best)\b/g, w => w.toUpperCase());   // v1.7: common initialisms
+  const title = s => String(s).replace(/@(B|MS)$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/\bJn\b/, 'Jn').replace(/\bCsmt\b/, 'CSMT').replace(/\bCbd\b/, 'CBD').replace(/\bGtb\b/, 'GTB').replace(/\bVnp\b/, 'VNP').replace(/\bRbi\b/, 'RBI').replace(/\bD N\b/, 'D N').replace(/\bJb\b/, 'JB').replace(/\b(Pcmc|Pmc|Rto|Sndt|Bkc|Mmrda|Mtnl|Bsnl|Iit|Sbi|Pmpml|Msrtc|Cbs|Mhada|Midc|Nmmt|Ac|Emu|Ic|Dn|Weh|Jvlr|Jss|Ltt|Csia|Csmia|Mide|Ngo|Tmt|Best|Ii|Iii|Cbd)\b/g, w => w.toUpperCase());   // v1.7: common initialisms
   const hhmm = m => { m = ((m % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mi = m % 60, ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(mi).padStart(2, '0')} ${ap}`; };
   const hm = m => { m = ((m % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}:${String(mi).padStart(2, '0')}`; };
   const istDate = (nowMs) => new Date((nowMs == null ? Date.now() : nowMs) + (330 + new Date().getTimezoneOffset()) * 60000);
@@ -36,6 +36,7 @@
     const BUSEST = MODE.BUS.estimation;                                      // decision 3: explicit, configurable estimation method
     const busOff = k => BUSEST.enabled ? Math.round(k * BUSEST.minutes_per_stop) : null;
     const isBus = n => n === 'B';
+    const SEP_NETS = ['B', 'MS'];   // v1.8: bus and MSRTC stops are their own places unless an approved link joins them to a station
     const ALLNETS = [...ORDER, ...Object.keys(U.networks)];
     const SRC = Object.fromEntries(U.data_sources.map(s => [s.source_id, s]));
     const netMode = n => NETS[n].mode || 'RAIL';
@@ -52,9 +53,10 @@
     // interchange records, search spellings.
     const KEY = {}; const SEPARATE = [];
     { const YES = new Set(U.interchanges.filter(x => /^yes/.test(x.use_in_routing)).map(x => x.a[0] + ':' + x.a[1] + '>' + x.b[0]));
-      const other = {}; for (const n of ALLNETS) if (n !== 'B') NETS[n].stations.forEach(s => { (other[s] = other[s] || new Set()).add(n); });
+      const other = {}; for (const n of ALLNETS) if (!SEP_NETS.includes(n)) NETS[n].stations.forEach(s => { (other[s] = other[s] || new Set()).add(n); });
       for (const n of ALLNETS) KEY[n] = NETS[n].stations.slice();
-      NETS.B.stations.forEach((s, i) => { const o = other[s]; if (!o) return; if ([...o].some(n => YES.has('B:' + i + '>' + n))) return; KEY.B[i] = s + '@B'; SEPARATE.push({ net: 'B', idx: i, name: s, key: s + '@B', shares: [...o] }); }); }
+      const busNames = new Set(NETS.B ? NETS.B.stations : []);
+      for (const sn of SEP_NETS) if (NETS[sn]) NETS[sn].stations.forEach((s, i) => { const o = new Set(other[s] || []); if (sn === 'MS' && busNames.has(s)) o.add('B'); if (!o.size) return; if ([...o].some(n => YES.has(sn + ':' + i + '>' + n))) return; KEY[sn][i] = s + '@' + sn; SEPARATE.push({ net: sn, idx: i, name: s, key: s + '@' + sn, shares: [...o] }); }); }
     const keyOf = (n, i) => KEY[n][i];
     // suburban platform numbers per stop, from the owner-supplied database (data/platforms.json); absent means not in the data
     const PF = (P && P.platforms) || null;
@@ -79,7 +81,7 @@
     const setPlanning = (m, v) => { state.planOverride[m] = v; };
     const netPlannable = n => planningOn(netMode(n));
     const isUnverified = n => MODE[netMode(n)].status === 'unverified';
-    const dirLabel = (n, code, sv) => { const N = NETS[n], up = (code === 1 || code === 3); if (isBus(n) && sv) return 'towards ' + title(N.stations[sv[2]]); if (netMode(n) !== 'RAIL') return 'Towards ' + title(up ? N.stations[0] : N.stations[N.stations.length - 1]); return up ? 'Up towards ' + title(N.stations[0]) : 'Down towards ' + title(N.stations[N.stations.length - 1]); };
+    const dirLabel = (n, code, sv) => { const N = NETS[n], up = (code === 1 || code === 3); if ((isBus(n) || n === 'MS') && sv) return 'towards ' + title(N.stations[sv[2]]); if (netMode(n) !== 'RAIL') return 'Towards ' + title(up ? N.stations[0] : N.stations[N.stations.length - 1]); return up ? 'Up towards ' + title(N.stations[0]) : 'Down towards ' + title(N.stations[N.stations.length - 1]); };
     const srcLine = id => { const s = SRC[id]; return s ? `${s.dataset.split(' (')[0]}: ${s.effective_or_version}; imported ${s.imported}` : ''; };
     const modeSrc = m => srcLine(MODE[m].source_id);
 
@@ -113,6 +115,7 @@
         const nA = new Set(STATIONS[a].map(x => x.net)), nB = new Set(STATIONS[b].map(x => x.net));
         for (const I of NAMES) {
           if (I === a || I === b) continue; const nI = STATIONS[I].filter(x => netPlannable(x.net)).map(x => x.net); if (!nI.some(n => nA.has(n)) || !nI.some(n => nB.has(n))) continue;
+          { const ia = nI.filter(n => nA.has(n)), ib = nI.filter(n => nB.has(n)); if (!ia.some(n1 => ib.some(n2 => n1 !== n2 || netMode(n1) === 'RAIL'))) continue; }   // v1.8: a change between two trips of the same non-rail network is never used (rule below), so skip it before searching
           if (opts.avoidVia && opts.avoidVia.includes(I)) continue;   // user preference: do not change here
           for (const x of direct(a, I, t, opts).slice(0, opts.perVia || 3)) { const w = opts.minChange || 5; for (const y of direct(I, b, x.arr + w, opts).slice(0, 1)) { if (x.net === y.net && netMode(x.net) !== 'RAIL') continue; if (isBus(x.net) && isBus(y.net) && x.si === y.si) continue; res.push({ legs: [x, y], dep: x.dep, arr: y.arr, walkIn: 3, walkOut: 2, via: I, xfer: xferMin(x.net, y.net) }); } }
         }
@@ -203,10 +206,14 @@
       dirLabel, svcType, srcLine, modeSrc, direct, xferMin, plan, planArriveBy, nearestStations, colocated, position, COLOC, headway, km, FARE_NIGHT, fareEst, departures, search, usedModes, interchangeInfo, busOff };
   }
 
-  async function load(dataUrl, unifiedUrl, fetchFn, platformsUrl) {
+  async function load(dataUrl, unifiedUrl, fetchFn, platformsUrl, msrtcUrl) {
     const f = fetchFn || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
     if (!f) throw new Error('no fetch available');
-    const [D, U, P] = await Promise.all([f(dataUrl).then(r => r.json()), f(unifiedUrl).then(r => r.json()), platformsUrl ? f(platformsUrl).then(r => r.ok ? r.json() : null).catch(() => null) : null]);
+    const [D, U, P, M] = await Promise.all([f(dataUrl).then(r => r.json()), f(unifiedUrl).then(r => r.json()), platformsUrl ? f(platformsUrl).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+      msrtcUrl ? f(msrtcUrl).then(r => r.ok ? r.json() : null).catch(() => null) : null]);
+    // v1.8: the statewide MSRTC timetable is one shared file; each city's unified data carries its own links to it
+    if (M && M.network && U.modes.MSRTC && (U.modes.MSRTC.nets || []).includes('MS')) { U.networks.MS = M.network; U.msrtc_meta = { stop_area: M.stop_area, types: M.types }; }
+    else if (U.modes.MSRTC) { U.modes.MSRTC.nets = []; U.modes.MSRTC.planning = false; U.interchanges = U.interchanges.filter(x => x.a[0] !== 'MS' && x.b[0] !== 'MS'); }
     return create(D, U, P);
   }
 

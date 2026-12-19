@@ -13,8 +13,8 @@
   const CITY = (() => { let c = 'mumbai'; try { const v = JSON.parse(localStorage.getItem('tc.city') || 'null'); if (CITY_LIST.some(x => x.id === v)) c = v; } catch (e) { } return CITY_LIST.find(x => x.id === c); })();
   window.TC_CITY = CITY.id;
   let E;
-  const DV = '?v=1.7.1';   // data version: a new release never reads yesterday's cached timetable
-  try { E = await TranscityEngine.load(CITY.dir + 'data.json' + DV, CITY.dir + 'unified.json' + DV, null, CITY.dir + 'platforms.json' + DV); }
+  const DV = '?v=1.8.0';   // data version: a new release never reads yesterday's cached timetable
+  try { E = await TranscityEngine.load(CITY.dir + 'data.json' + DV, CITY.dir + 'unified.json' + DV, null, CITY.dir + 'platforms.json' + DV, 'data/msrtc.json' + DV); }
   catch (e) { view.innerHTML = `<div class="sheet flat"><div class="banner warn">${TCKit.icon('triangle-alert', 20)}<div><b>Could not load the timetable data</b>${esc(e.message)}. Serve the project over HTTP (see README) and reload.</div></div></div>`; return; }
   const { NETS, ORDER, STATIONS, MODE, FT, BUSEST, title, hhmm, hm, netMode, isBus, svcType, srcLine, modeSrc } = E;
   const A = TranscityAdvisor.create(E);   // recommendations on top of the timetable (engine/transcity-advisor.js); never changes data
@@ -34,12 +34,12 @@
   const CHEV = `<span class="chev">${K.icon('chevron-right', 20)}</span>`;
   const BRAND_MARK = K.logo(13);
   // display colours on the kit's line palette (presentation only; the data's own colours are not used for display)
-  const LINEVAR = { W: '--line-blue', C: '--line-red', H: '--line-green', T: '--line-violet', U: '--line-yellow', M1: '--line-blue', M2A: '--line-yellow', M2B: '--line-pink', M3: '--line-aqua', M7: '--line-red', NM1: '--line-orange', L: '--line-red', PM1: '--line-violet', PM2: '--line-aqua', MO: '--line-magenta', B: '--line-red' };
+  const LINEVAR = { W: '--line-blue', C: '--line-red', H: '--line-green', T: '--line-violet', U: '--line-yellow', M1: '--line-blue', M2A: '--line-yellow', M2B: '--line-pink', M3: '--line-aqua', M7: '--line-red', NM1: '--line-orange', L: '--line-red', PM1: '--line-violet', PM2: '--line-aqua', MS: '--line-red', MO: '--line-magenta', B: '--line-red' };
   Object.keys(LINEVAR).forEach(n => { if (NETS[n]) NETS[n].color = K.LINEHEX[LINEVAR[n]]; });
   const lc = n => `var(${LINEVAR[n] || '--line-grey'})`, lco = n => K.onColor(`var(${LINEVAR[n] || '--line-grey'})`);
   const MC = { RAIL: 'var(--local-maroon)', BUS: 'var(--mode-bus)', METRO: 'var(--mode-metro)', MONO: 'var(--mode-mono)', FERRY: 'var(--mode-ferry)', MSRTC: 'var(--mode-bus)', AUTO: 'var(--mode-auto)', TAXI: 'var(--mode-taxi)', WALK: 'var(--mode-walk)' };
-  const KIND = { RAIL: 'Railway station', METRO: 'Metro station', MONO: 'Monorail station', BUS: 'Bus stop' };
-  const LET = { W: 'W', C: 'C', H: 'H', T: 'T', U: 'U', M1: '1', M2A: '2A', M2B: '2B', M3: '3', M7: '7', NM1: 'NM1', L: 'L', PM1: 'P', PM2: 'A', MO: 'MR', B: 'B' };
+  const KIND = { RAIL: 'Railway station', METRO: 'Metro station', MONO: 'Monorail station', BUS: 'Bus stop', MSRTC: 'MSRTC stop' };
+  const LET = { W: 'W', C: 'C', H: 'H', T: 'T', U: 'U', M1: '1', M2A: '2A', M2B: '2B', M3: '3', M7: '7', NM1: 'NM1', L: 'L', PM1: 'P', PM2: 'A', MS: 'ST', MO: 'MR', B: 'B' };
   // LineBadge: rectangle, 8px radius, text colour from OnColor (WCAG ink vs white)
   const roundel = (n, cls) => `<span class="roundel ${cls || ''}" style="background:${lc(n)};color:${lco(n)}" title="${esc(NETS[n].name)}" aria-label="${esc(NETS[n].name)}">${esc(LET[n] || '')}</span>`;
   // mode glyphs: one per mode, everywhere (kit ModeIcon); Monorail is constructed on the kit's rules (not in the kit)
@@ -62,15 +62,16 @@
   const TABS = [['home', '#/', I.HOME, 'Plan'], ['saved', '#/saved', I.SAVED, 'Saved'], ['settings', '#/settings', I.USER, 'Profile']];   // v1.0: Nearby and Explore left the navigation
   const tabbar = on => `<nav class="tabbar" aria-label="Main">${TABS.map(([k, h, ic, l]) => `<a href="${h}" class="${k === on ? 'on' : ''}"${k === on ? ' aria-current="page"' : ''}>${ic}<span>${T(l)}</span></a>`).join('')}</nav>`;
   const dayName = d => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d];
-  const PR = ['RAIL', 'METRO', 'MONO', 'BUS'];
+  const PR = ['RAIL', 'METRO', 'MONO', 'BUS', 'MSRTC'];
 
   // location type and lines, from the station index only (never guessed)
   function locInfo(name) {
     const entries = STATIONS[name] || []; const modes = PR.filter(m => entries.some(e => netMode(e.net) === m));
     const main = modes[0] || 'RAIL'; const lines = entries.filter(e => netMode(e.net) === main && !e.alias).map(e => NETS[e.net].name);
-    let sub = main === 'BUS' ? (() => { const e = entries.find(x => x.net === 'B'); const si = e && E.SVC_AT.B[e.idx]; return `Bus stop · ${si && si.length ? [...new Set(si.map(i => NETS.B.services[i][5]))].slice(0, 2).join(', ') : 'BEST'}`; })()
+    let sub = main === 'MSRTC' ? (() => { const e = entries.find(x => x.net === 'MS'); const ar = e && E.U.msrtc_meta && E.U.msrtc_meta.stop_area[e.idx]; return `MSRTC stop${ar ? ' · ' + [ar[0], ar[1]].filter((v, k, a) => v && a.indexOf(v) === k).map(title).join(', ') : ''}`; })()
+      : main === 'BUS' ? (() => { const e = entries.find(x => x.net === 'B'); const si = e && E.SVC_AT.B[e.idx]; return `Bus stop · ${si && si.length ? [...new Set(si.map(i => NETS.B.services[i][5]))].slice(0, 2).join(', ') : 'BEST'}`; })()
       : `${KIND[main]} · ${[...new Set(lines)].join(', ')}`;
-    const others = modes.slice(1).map(m => m === 'BUS' ? 'Bus' : m === 'METRO' ? 'Metro' : m === 'MONO' ? 'Monorail' : 'Local train');
+    const others = modes.slice(1).map(m => m === 'BUS' ? 'Bus' : m === 'METRO' ? 'Metro' : m === 'MONO' ? 'Monorail' : m === 'MSRTC' ? 'MSRTC' : 'Local train');
     if (others.length) sub += ` · change: ${others.join(', ')}`;
     return { entries, main, modes, sub, color: main === 'RAIL' && entries.length ? NETS[entries.find(e => netMode(e.net) === 'RAIL').net].color : MC[main] };
   }
@@ -121,9 +122,11 @@
   S.recents = (ls('tc.recents', []) || []).filter(r => r && STATIONS[r.a] && STATIONS[r.b]).slice(0, 6);
   S.saved = (ls('tc.saved', []) || []).filter(n => STATIONS[n]).slice(0, 12);
   S.onboarded = !!ls('tc.onboarded', false);
-  S.prefs = Object.assign({ modes: ['RAIL', 'BUS', 'METRO', 'MONO', 'FERRY', 'AUTO', 'TAXI'], opt: 'fastest' }, ls('tc.prefs', {}) || {});
+  S.prefs = Object.assign({ modes: ['RAIL', 'BUS', 'METRO', 'MONO', 'FERRY', 'AUTO', 'TAXI', 'MSRTC'], opt: 'fastest' }, ls('tc.prefs', {}) || {});
+  if (!S.prefs.msrtc18) { if (!S.prefs.modes.includes('MSRTC')) S.prefs.modes.push('MSRTC'); S.prefs.msrtc18 = true; lsSet('tc.prefs', S.prefs); }   // v1.8: MSRTC joins the planner, on for everyone once
+  const BUS_EST_DATA = BUSEST.enabled;   // the city's data decides whether bus times may be estimated at all (Pune: no)
   // preferences change planning only where the engine supports it: bus and monorail can be excluded; local and metro are only ordered lower
-  function applyPrefs() { const F = k => !window.TCBackend || TCBackend.flag(k); BUSEST.enabled = S.prefs.modes.includes('BUS') && F('bus'); E.setPlanning('MONO', !E.U.modes.MONO.suspended && S.prefs.modes.includes('MONO') && F('mono')); /* v1.5: a suspended service is never planned */ E.setPlanning('METRO', F('metro')); }
+  function applyPrefs() { const F = k => !window.TCBackend || TCBackend.flag(k); BUSEST.enabled = BUS_EST_DATA && S.prefs.modes.includes('BUS') && F('bus'); if (NETS.MS) E.setPlanning('MSRTC', S.prefs.modes.includes('MSRTC') && F('msrtc')); E.setPlanning('MONO', !E.U.modes.MONO.suspended && S.prefs.modes.includes('MONO') && F('mono')); /* v1.5: a suspended service is never planned */ E.setPlanning('METRO', F('metro')); }
   applyPrefs();
   // v0.15: planning options from the user's preferences and reported disruptions (the engine only skips or re-ranks; nothing is invented)
   S.prefs = Object.assign({ minChange: 5, prefer: [], avoidVia: [] }, S.prefs);
@@ -306,7 +309,7 @@
       // v0.16: ferries and intercity buses are found too (reference modes: their own pages, not planned journeys)
       const fq = f.toUpperCase(); const fh = fq.length >= 3 ? E.U.ferry.filter(x => (x.origin + ' ' + x.destination).toUpperCase().includes(fq)).slice(0, 5) : [];
       if (fh.length) h += `<h3 class="sub" style="padding:8px 10px 4px">Ferry routes <small class="muted">sailings listed, not planned</small></h3>` + fh.map(x => `<button class="item" data-ferry="${esc(x.number)}"><span class="pin">${K.glyph('ferry', 22)}</span><span class="loc"><span class="tx"><b>${esc(x.origin)} ↔ ${esc(x.destination)}</b><small>${esc(ferryNote(x))}</small></span></span></button>`).join('');
-      const mh = fq.length >= 3 ? E.U.msrtc.filter(x => x[1].includes(fq) || x[2].includes(fq)).length : 0;
+      const mh = fq.length >= 3 && NETS.MS ? NETS.MS.services.filter(x => x[5].toUpperCase().includes(fq)).length : 0;
       if (mh) h += `<button class="item" data-msrtc="${esc(fq)}"><span class="pin">${K.glyph('msrtc', 22)}</span><span class="loc"><span class="tx"><b>MSRTC intercity buses: ${mh} route${mh === 1 ? '' : 's'}</b><small>Towns matching "${esc(f)}" · separate from Mumbai journeys</small></span></span></button>`;
       if (r.routes.length && OV.which === 'explore') h += `<h3 class="sub" style="padding:8px 10px 4px">Bus routes</h3>` + r.routes.map(x => `<button class="item" data-busroute="${x.si}"><span class="pin">${K.glyph('bus', 22)}</span><span class="loc"><span class="tx"><b>Route ${esc(x.sv[0])}</b><small>${esc(x.sv[5])} · ${esc(title(NETS.B.stations[x.sv[1]]))} → ${esc(title(NETS.B.stations[x.sv[2]]))}</small></span></span></button>`).join('');
       const geoBtn = (OV.which === 'start' || OV.which === 'end') && f.length >= 3 ? `<button class="item" data-geo="${esc(f)}"><span class="pin">${K.icon('search', 20)}</span><span class="loc"><span class="tx"><b>Search addresses for "${esc(f)}"</b><small>Street, building or area, from OpenStreetMap</small></span></span></button><div id="geo-res"></div>` : '';
@@ -1205,7 +1208,7 @@
         ${hasMap ? '<div class="grab"></div>' : ''}
         <div class="actions"><button class="pill brand" id="st-plan">${I.LOC}Plan from here</button><button class="pill" id="st-to">${I.PIN}Plan to here</button><button class="pill" id="time-btn" style="flex:0 0 auto;padding:0 12px" aria-label="${esc(timeLabel())}">${I.CLOCK}</button></div>
         ${li.entries.some(x => !isBus(x.net)) ? `<a class="boardlink card" href="#/board/${encodeURIComponent(name)}">${K.icon('layout-grid', 22)}<span class="tx"><b>Departure board</b><small>Big-screen view of the next trains, counting down</small></span>${CHEV}</a>` : ''}
-        <div class="chipbar">${services.map(sv => `<span class="tag sched" style="font-size:12px">${esc(sv)}</span>`).join('')}${hasMap ? (posi.exact ? '' : `<span class="tag flag">Map: shown at ${esc(title(posi.at))} railway station (approximate)</span>`) : `<span class="tag flag">No map position in this data</span>`}</div>
+        <div class="chipbar">${services.map(sv => `<span class="tag sched" style="font-size:12px">${esc(sv)}</span>`).join('')}</div>
         <div class="modesat">${modeAvail(name).filter(x => x.state === 'yes').map(x => `<span class="mchip">${mi(x.m, 'sm')}${esc(MNAME[x.m])}</span>`).join('')}</div>
         ${availHtml(name)}
         ${(() => { const fl = firstLast(name, dow()); return fl.length ? `<h3 class="sub">First and last trains · ${dayName(dow())}</h3><div class="card fl">${fl.map(o => `<div class="row">${roundel(o.net, 'sm')}<span class="tx"><b>${esc(o.lab)}</b><small>${esc(NETS[o.net].name)}</small></span><span class="r">${hhmm(o.first)}<small>first</small></span><span class="r">${hhmm(o.last)}<small>last</small></span></div>`).join('')}</div>` : ''; })()}
@@ -1449,18 +1452,44 @@
     view.innerHTML = header('Ferry routes <small>first and last sailing per route</small>', '#/explore') + `<div class="sheet flat"><div class="card">${E.U.ferry.map(f => { const o = f.times[f.origin_location_id] || {}, d = f.times[f.destination_location_id] || {}; return `<div class="srcrow"><a class="loc" href="#/ferryroute/${esc(f.number)}">${modeRoundel('FERRY', 'sm')}<span class="tx"><b style="font-size:15px">${esc(f.origin)} ↔ ${esc(f.destination)}</b><small>Ferry terminals · how to get to the jetty</small></span>${CHEV}</a><div class="kv">${o.first_departure ? `<span>from ${esc(f.origin)}</span><span>first ${esc(o.first_departure)}, last ${esc(o.last_departure)} ${ferryStatus(o.last_departure)}</span>` : ''}${d.first_departure ? `<span>from ${esc(f.destination)}</span><span>first ${esc(d.first_departure)}, last ${esc(d.last_departure)} ${ferryStatus(d.last_departure)}</span>` : ''}${f.notes ? `<span>frequency</span><span>${esc(f.notes)}</span>` : ''}${f.fares.length ? `<span>fare</span><span>${esc(f.fares.map(x => x.category.replace(/_/g, ' ') + ' Rs ' + x.day_fare_inr).join(', '))}</span>` : ''}</div></div>`; }).join('')}</div><div class="note">Ferries are listed for reference and are not used in journey planning (no sailing-by-sailing timetable in this data).</div></div>`;
   };
   routes.msrtc = ([q]) => {
-    q = q || ''; const f = q.trim().toUpperCase(); const hits = f ? E.U.msrtc.filter(r => r[1].includes(f) || r[2].includes(f) || r[3].toUpperCase().includes(f)).slice(0, 80) : [];
-    view.innerHTML = header('MSRTC <small>intercity bus routes</small>', '#/explore') + `<div class="sheet flat">
-      <div class="searchbar"><span class="sic">${I.SEARCH}</span><input id="ms-q" placeholder="Town, e.g. Nashik, Pune" value="${esc(q)}" autocomplete="off" aria-label="Search MSRTC routes"></div>
-      <div class="card">${hits.map(r => `<div class="srcrow"><b>${esc(title(r[1]))} → ${esc(title(r[2]))}</b>${r[3] ? esc(title(r[3])) : '<span class="muted">no via stated</span>'}</div>`).join('') || `<div class="empty">${f ? `No route matches "${esc(q)}"` : 'Type a town name'}</div>`}</div>
-      </div>`;
-    const inp = $('#ms-q'); let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { history.replaceState(null, '', '#/msrtc/' + encodeURIComponent(inp.value)); const pos = inp.selectionStart; render(); const i2 = $('#ms-q'); i2.focus(); i2.setSelectionRange(pos, pos); }, 120); };
+    // v1.8: MSRTC state buses in the planner. From and To use the same search as Plan (any station, stop or MSRTC stop),
+    // and the route search lists trips whose name passes a town, each opening its full stop list.
+    q = q || ''; const f = q.trim().toUpperCase(); const MS = NETS.MS;
+    const hits = f && MS ? MS.services.map((sv, si) => ({ sv, si })).filter(x => x.sv[5].toUpperCase().includes(f)).sort((a, b) => a.sv[6][0][1] - b.sv[6][0][1]).slice(0, 80) : [];
+    const A0 = S._msA || '', B0 = S._msB || '';
+    const fld = (k, v, lbl) => `<button class="field" id="ms-${k}"><span class="k">${lbl}</span><span class="v">${v ? `${locBadge(v, 'xs')}<span>${esc(title(v))}</span>` : `<span class="ph">${k === 'a' ? 'Choose start' : 'Choose end'}</span>`}</span></button>`;
+    view.innerHTML = header('MSRTC <small>State buses across Maharashtra</small>', '#/explore') + `<div class="sheet flat">
+      <div class="od msod"><div class="fields">${fld('a', A0, 'From')}${fld('b', B0, 'To')}</div></div>
+      ${A0 && B0 ? `<button class="pill wide" id="ms-go">${K.icon('route', 16)}Plan ${esc(title(A0))} to ${esc(title(B0))}</button>` : ''}
+      <h2 class="sec">Routes through a town</h2>
+      <div class="searchbar"><span class="sic">${I.SEARCH}</span><input id="ms-q" placeholder="Town, e.g. Nashik, Satara" value="${esc(q)}" autocomplete="off" aria-label="Search MSRTC routes"></div>
+      ${hits.length ? `<div class="card">${hits.map(x => `<a class="linerow" href="#/msroute/${x.si}">${roundel('MS', 'sm')}<span class="nm">${esc(msName(x.sv[5]))}<small>${[hhmm(x.sv[6][0][1]), x.sv[4] ? title(x.sv[4]) : '', x.sv[6].length + ' timed stops'].filter(Boolean).map(esc).join(' · ')}</small></span>${CHEV}</a>`).join('')}</div>` : f ? `<div class="card"><div class="empty">No MSRTC route through "${esc(q)}"</div></div>` : ''}
+      <div class="note">MSRTC timetable as supplied (November 2018).</div></div>`;
+    const pick = k => openSearch(k === 'a' ? 'start' : 'end', r => { if (r && r.station) { if (k === 'a') S._msA = r.station; else S._msB = r.station; } if (S._msA && S._msB) { S.start = S._msA; S.end = S._msB; go(`#/go/${encodeURIComponent(S._msA)}/${encodeURIComponent(S._msB)}`); } else render(); });
+    $('#ms-a').onclick = () => pick('a'); $('#ms-b').onclick = () => pick('b');
+    if ($('#ms-go')) $('#ms-go').onclick = () => go(`#/go/${encodeURIComponent(A0)}/${encodeURIComponent(B0)}`);
+    const inp = $('#ms-q'); let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { history.replaceState(null, '', '#/msrtc/' + encodeURIComponent(inp.value)); const pos = inp.selectionStart; render(); const i2 = $('#ms-q'); i2.focus(); i2.setSelectionRange(pos, pos); }, 150); };
   };
+  const msName = x => title(x).replace(/ To /g, ' to ').replace(/ Via /g, ' via ');
+  // one MSRTC trip with every stop the source lists (the full list loads on first use)
+  const MSFULL = { p: null, d: null }; const msFull = () => MSFULL.p || (MSFULL.p = fetch('data/msrtc-routes.json' + DV).then(r => r.ok ? r.json() : null).catch(() => null).then(d => (MSFULL.d = d)));
+  routes.msroute = ([si]) => {
+    const MS = NETS.MS; const sv = MS && MS.services[+si]; if (!sv) { go('#/msrtc'); return; }
+    const full = MSFULL.d && MSFULL.d.full_stops[+si]; const list = full || sv[6].map(x => [x[0], x[1]]);
+    view.innerHTML = `<div class="hdr line" style="--lc:var(--line-red);--lco:#101010"><a class="fab" href="#/msrtc" aria-label="Back">${I.BACK}</a>${roundel('MS', 'lg')}<h1>${esc(msName(sv[5]))}<small>${[sv[4] ? title(sv[4]) : '', 'MSRTC'].filter(Boolean).map(esc).join(' · ')}</small></h1></div><div class="sheet flat">
+      <div class="actrow"><button class="pill" id="msr-from">${K.icon('circle-arrow-right', 16)}Plan from the first stop</button></div>
+      <div class="card" style="padding:6px 0">${list.map(([st, tm]) => `<div class="rl" style="--lc:var(--line-red);--lco:#101010"><span class="bar"></span><a class="nm" href="#/station/${encodeURIComponent(E.keyOf('MS', st))}"><span>${esc(title(MS.stations[st]))}</span>${tm != null ? `<small>${hhmm(tm)}</small>` : ''}</a></div>`).join('')}</div>
+      <div class="note">MSRTC timetable as supplied (November 2018).</div></div>`;
+    $('#msr-from').onclick = () => { S.start = E.keyOf('MS', sv[6][0][0]); go('#/'); };
+    if (!full) msFull().then(d => { if (d && (location.hash || '').startsWith('#/msroute/' + si)) render(); });
+    S.stationBack = '#/msroute/' + si;
+  };
+
 
   // ---------- SETTINGS (disclosures live here, not on the consumer screens)
   // ---------- PROFILE & PREFERENCES (consumer-facing; technical disclosures live under About and data)
-  const PREF_MODES = [['RAIL', `${CITY.name} Local`], ['BUS', `${E.U.modes.BUS.label || 'BEST'} Bus`], ['METRO', 'Metro'], ['MONO', 'Monorail'], ['FERRY', 'Ferry'], ['AUTO', 'Auto-rickshaw'], ['TAXI', 'Taxi']].filter(([m]) => CITY_HAS[m] !== false);   // v1.7: only what this city has
-  const PREF_HOW = { RAIL: 'Shown lower when off', BUS: 'Bus journeys off', METRO: 'Shown lower when off', MONO: 'Monorail journeys off', FERRY: 'Ferry routes list', AUTO: 'Fare tile on results', TAXI: 'Fare tiles on results' };
+  const PREF_MODES = [['RAIL', `${CITY.name} Local`], ['BUS', `${E.U.modes.BUS.label || 'BEST'} Bus`], ['METRO', 'Metro'], ['MONO', 'Monorail'], ['FERRY', 'Ferry'], ['AUTO', 'Auto-rickshaw'], ['TAXI', 'Taxi'], ['MSRTC', 'MSRTC bus']].filter(([m]) => CITY_HAS[m] !== false && (m !== 'MSRTC' || NETS.MS));   // v1.7: only what this city has
+  const PREF_HOW = { MSRTC: 'MSRTC journeys off', RAIL: 'Shown lower when off', BUS: 'Bus journeys off', METRO: 'Shown lower when off', MONO: 'Monorail journeys off', FERRY: 'Ferry routes list', AUTO: 'Fare tile on results', TAXI: 'Fare tiles on results' };
   const savePrefs = () => { const ok = lsSet('tc.prefs', S.prefs); applyPrefs(); PF.push(); return ok; };
   routes.me = () => {
     view.innerHTML = header('Your profile<small>Used to personalise Transcity</small>', '#/settings') + `<div class="sheet flat"><div class="card pf-card">${pfForm()}</div>
